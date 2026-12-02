@@ -27,11 +27,13 @@ function findApp(exe) { for (const ep of S.view.eps) { const a = ep.apps.find((x
 
 function meter(level, rule, big) {
   const lim = rule && rule.mode === "limit" ? rule.limit : null;
+  const floor = lim != null && rule.boost ? rule.floor : null;
   const tolW = lim != null ? Math.min(100 - lim, rule.tol / DB_PER_POINT) : 0;
   return `<div class="meter ${big ? "big" : ""} ${lim == null ? "low" : ""}">
     ${lim != null ? `<span class="tol" style="left:${lim}%;width:${tolW}%"></span>` : ""}
     <i style="width:${level || 0}%"></i>
-    ${lim != null ? `<span class="mark" style="left:calc(${lim}% - 1px)" title="Altura combinada: ${lim}"></span>` : ""}
+    ${lim != null ? `<span class="mark" style="left:calc(${lim}% - 1px)" title="Altura máxima: ${lim}"></span>` : ""}
+    ${floor != null ? `<span class="mark floor" style="left:calc(${floor}% - 1px)" title="Altura mínima: ${floor}"></span>` : ""}
   </div>`;
 }
 
@@ -109,9 +111,12 @@ function ruleText(r, fine) {
   if (fine && fine.err) f = ` · <span class="fine-err" title="${esc(fine.err)}">modo fino não funcionou aqui, usando o normal</span>`;
   else if (fine && fine.ready) f = ` · <span class="fine-on">modo fino · ${fine.lat} ms</span>`;
   else if (r.fine) f = ` · <span class="muted">modo fino abrindo...</span>`;
-  return `<span class="muted">limite ${r.limit}${r.own ? "" : " (geral)"}</span>${f}`;
+  const b = r.boost ? ` · sobe até ${r.floor}` : "";
+  return `<span class="muted">limite ${r.limit}${b}${r.own ? "" : " (geral)"}</span>${f}`;
 }
 function volText(a) {
+  if (!a.active && a.boostDb >= 0.5) return a.fine && a.fine.ready ? `${pct(a.base)}<br><small class="up">subindo +${a.boostDb} dB</small>` : `${pct(a.base)} → ${pct(a.vol)}<br><small class="up">subindo +${a.boostDb} dB</small>`;
+  if (a.noRoom) return `${pct(a.vol)}<br><small class="muted" title="O app já está em 100%: para aumentar além disso, ligue o Fino">sem espaço para subir</small>`;
   if (a.fine && a.fine.ready) return a.active ? `${pct(a.base)}<br><small>pico −${a.cutDb} dB</small>` : pct(a.base);
   return a.active ? `${pct(a.base)} → ${pct(a.vol)}<br><small>−${a.cutDb} dB</small>` : pct(a.vol);
 }
@@ -128,7 +133,7 @@ function appRow(e, a) {
 }
 // atualização ao vivo: só mexe nas barras e números; refaz tudo quando muda o que aparece
 function sigOf(v) {
-  return JSON.stringify([S.cfg.enabled, S.showOthers, S.status.state, v.eps.map((e) => [e.id, e.def, e.mute, Math.round(e.vol * 100), e.rule, e.apps.map((a) => [a.exe, a.on || a.active, a.rule, !!(a.fine && a.fine.err)])])]);
+  return JSON.stringify([S.cfg.enabled, S.showOthers, S.status.state, v.eps.map((e) => [e.id, e.def, e.mute, Math.round(e.vol * 100), e.rule, e.apps.map((a) => [a.exe, a.on || a.active, a.rule, !!(a.fine && a.fine.err), !!a.noRoom])])]);
 }
 function live() {
   if (S.tab !== "panel" || !$("#content .power")) return;
@@ -156,7 +161,7 @@ function setMeter(wrap, level) { const i = wrap && wrap.querySelector(".meter > 
 
 // ------------------------------------------------------------------ editor de regra (app ou saída)
 function openEditor({ scope, key, title, rule, inherit }) {
-  const r = { mode: "limit", limit: 80, tol: 3, speed: "normal", ...(rule || {}) };
+  const r = { mode: "limit", limit: 80, tol: 3, speed: "normal", floor: 60, maxBoost: 12, ...(rule || {}) };
   let mode = rule ? r.mode : inherit ? "inherit" : scope === "output" ? "off" : "limit";
   const modes = scope === "output"
     ? [["limit", "Limitar"], ["off", "Desligado"]]
@@ -178,6 +183,18 @@ function openEditor({ scope, key, title, rule, inherit }) {
       <input type="range" id="edTol" min="0" max="12" step="1" value="${r.tol}">
       <p class="hint">Quanto o som pode passar da altura combinada sem o volume ser mexido. Mais folga = mexe menos vezes.</p>
     </div>
+    <div class="lim-only boostbox" ${scope === "output" ? 'style="display:none"' : ""}>
+      <div class="row" style="justify-content:space-between"><div><h4 style="margin:0">Subir quando estiver baixo</h4>
+        <p class="hint" style="margin:2px 0 0">Som baixo por uns segundos (um vídeo gravado baixinho, uma voz fraca) sobe devagar até a altura mínima. Silêncio não sobe, e nunca passa da altura combinada.</p></div>
+        <label class="switch"><input type="checkbox" id="edBoost" ${r.boost ? "checked" : ""}><span></span></label></div>
+      <div id="edBoostOpts" ${r.boost ? "" : "hidden"} style="margin-top:10px">
+        <label class="lbl">Altura mínima <b id="edFloorV">${r.floor}</b></label>
+        <input type="range" id="edFloor" min="5" max="100" step="1" value="${r.floor}">
+        <label class="lbl" style="margin-top:10px">Aumento máximo <b id="edMaxBV">${r.maxBoost} dB</b></label>
+        <input type="range" id="edMaxB" min="1" max="24" step="1" value="${r.maxBoost}">
+        <p class="hint">${scope === "output" ? "" : "No modo normal ele só consegue subir até o volume máximo do app (100% no Mixer). Para aumentar além disso, ligue também o modo fino."}</p>
+      </div>
+    </div>
     <div class="lim-only">
       <label class="lbl">Reação <b class="txt" id="edSpV">${SPEED_HINT[r.speed]}</b></label>
       <div class="seg" id="edSpeed">${Object.entries(SPEED).map(([k, t]) => `<button data-s="${k}" class="${k === r.speed ? "active" : ""}">${t}</button>`).join("")}</div>
@@ -194,13 +211,23 @@ function openEditor({ scope, key, title, rule, inherit }) {
   const ed = $(".editor", box);
   const drawMeter = () => {
     const lv = scope === "output" ? (S.view.eps.find((e) => e.id === key) || {}).level : (findApp(key) || {}).baseLevel;
-    $("#edMeter").innerHTML = meter(lv || 0, { mode: "limit", limit: +$("#edLim").value, tol: +$("#edTol").value });
+    $("#edMeter").innerHTML = meter(lv || 0, { mode: "limit", limit: +$("#edLim").value, tol: +$("#edTol").value, boost: $("#edBoost").checked, floor: +$("#edFloor").value });
   };
   S.editor = { tick: drawMeter };
   drawMeter();
   $("#edMode").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; mode = b.dataset.m; ed.dataset.mode = mode; for (const x of $("#edMode").children) x.classList.toggle("active", x === b); };
   $("#edSpeed").onclick = (ev) => { const b = ev.target.closest("button"); if (!b) return; r.speed = b.dataset.s; $("#edSpV").textContent = SPEED_HINT[r.speed]; for (const x of $("#edSpeed").children) x.classList.toggle("active", x === b); };
-  $("#edLim").oninput = () => { $("#edLimV").textContent = $("#edLim").value; drawMeter(); };
+  $("#edLim").oninput = () => {
+    $("#edLimV").textContent = $("#edLim").value;
+    if (+$("#edFloor").value > +$("#edLim").value) { $("#edFloor").value = $("#edLim").value; $("#edFloorV").textContent = $("#edLim").value; }
+    drawMeter();
+  };
+  $("#edBoost").onchange = () => { $("#edBoostOpts").hidden = !$("#edBoost").checked; drawMeter(); };
+  $("#edFloor").oninput = () => {
+    if (+$("#edFloor").value > +$("#edLim").value) $("#edFloor").value = $("#edLim").value;   // mínima nunca acima da máxima
+    $("#edFloorV").textContent = $("#edFloor").value; drawMeter();
+  };
+  $("#edMaxB").oninput = () => { $("#edMaxBV").textContent = $("#edMaxB").value + " dB"; };
   $("#edTol").oninput = () => { $("#edTolV").textContent = $("#edTol").value + " dB"; drawMeter(); };
   $("#edNow").onclick = async () => {
     const lv = await call("measure", scope, key === "*" ? "" : key).catch(() => null);
@@ -210,7 +237,8 @@ function openEditor({ scope, key, title, rule, inherit }) {
   };
   $("#edCancel").onclick = closeModal;
   $("#edSave").onclick = async () => {
-    const rule = mode === "inherit" ? null : { mode, limit: +$("#edLim").value, tol: +$("#edTol").value, speed: r.speed, fine: !!($("#edFine") && $("#edFine").checked) };
+    const rule = mode === "inherit" ? null : { mode, limit: +$("#edLim").value, tol: +$("#edTol").value, speed: r.speed, fine: !!($("#edFine") && $("#edFine").checked),
+      boost: $("#edBoost").checked, floor: +$("#edFloor").value, maxBoost: +$("#edMaxB").value };
     try {
       S.cfg = await call(scope === "output" ? "setOutput" : "setApp", key, rule);
       closeModal(); S.sig = ""; render(); toast("Regra salva");
@@ -225,7 +253,7 @@ function rules() {
   const gen = S.cfg.apps["*"] || { mode: "off" };
   const outs = Object.entries(S.cfg.outputs);
   const epName = (id) => (S.view.eps.find((e) => e.id === id) || {}).name || "Saída desconectada";
-  const desc = (r) => r.mode === "ignore" ? "nunca mexer" : r.mode === "off" ? "sem limite" : `limite ${r.limit} · folga ${r.tol} dB · reação ${SPEED[r.speed].toLowerCase()}${r.fine ? " · modo fino" : ""}`;
+  const desc = (r) => r.mode === "ignore" ? "nunca mexer" : r.mode === "off" ? "sem limite" : `limite ${r.limit} · folga ${r.tol} dB · reação ${SPEED[r.speed].toLowerCase()}${r.boost ? ` · sobe até ${r.floor} (máx. +${r.maxBoost} dB)` : ""}${r.fine ? " · modo fino" : ""}`;
   return `
     <div class="p-head"><div><h1>Regras</h1><p>Qual a altura certa de cada coisa. App sem regra própria segue a regra geral.</p></div></div>
     <div class="p-section">Regra geral dos apps</div>
@@ -276,6 +304,7 @@ function settings() {
   <div class="card help">
     <p>O Arasaka Audio olha a altura do som de cada app (Spotify, navegador, jogo, Discord...) várias vezes por segundo. Se um deles passa da <b>altura combinada</b> mais a <b>folga</b>, ele baixa o volume <b>só daquele app</b> no Mixer de Volume do Windows, até voltar à altura combinada.</p>
     <p>Quando o som normaliza, ele espera um pouco e devolve o volume de antes, aos poucos, para não ficar sobe e desce. Se você mexer no volume no meio, ele respeita o que você escolheu.</p>
+    <p><b>Subir quando estiver baixo</b> (na regra de cada app): se o som fica abaixo da <b>altura mínima</b> por uns segundos, o Arasaka Audio sobe devagar, até o aumento máximo que você escolher. Silêncio e pausas não sobem, e uma parte alta que chegue é cortada na hora. No modo normal ele só sobe até o volume máximo do app (100%); com o modo fino ligado ele amplifica de verdade.</p>
     <p><b>Modo fino</b> (botão "Fino" em cada app): o Arasaka Audio passa o som do app por um limitador próprio, que corta só o instante do estouro (uma explosão, um grito) em milésimos de segundo e deixa o resto igual. O app fica em 0,1% no Mixer e a versão tratada toca no lugar, com uns 30 ms de atraso. Desligou, tudo volta como estava.</p>
     <p>Ao desligar, fechar a Central ou desinstalar, todos os volumes voltam ao que você tinha deixado. Não precisa de administrador e nada sai do seu PC.</p>
   </div>`;

@@ -206,7 +206,7 @@ namespace ArasakaAudio {
         if (Fines.TryGetValue(pid, out f) && (f.EndpointId != epId || (!f.Running && f.Error != null))) { f.Stop(); Fines.Remove(pid); f = null; }
         if (f == null) { f = new FineStream(pid, epId); Fines[pid] = f; f.Start(); }
         f.Ceiling = (float)Math.Max(0.001, Math.Min(1, Num(line, "ceil", 0.5)));
-        float gain = (float)Math.Max(0, Math.Min(2000, Num(line, "gain", 1)));   // compensa o app original quase sem volume
+        float gain = (float)Math.Max(0, Math.Min(20000, Num(line, "gain", 1)));   // compensa o app original quase sem volume (×1000) e a subida (até +24 dB)
         // "hold": troca o original pela cópia de uma vez: a cópia fica calada até o som abaixado chegar na captura
         // (o que já estava a caminho ainda vem alto), abaixa o original e liga a compensação juntos
         string sid = Str(line, "sid"); double hold = Num(line, "hold", -1);

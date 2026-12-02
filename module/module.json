@@ -2,7 +2,7 @@
   "id": "audio",
   "name": "Arasaka Audio",
   "version": "0.0.0",
-  "description": "Guarda-costas do volume: você combina a altura certa de cada app (Spotify, navegador, jogo, Discord...) e de cada saída (fone, caixas, HDMI). Se algo estoura, ele baixa só aquele som até a altura combinada e devolve o volume de antes quando passa, sem ficar sobe e desce. Modo fino por app: corta só o instante do estouro (uma explosão, um grito) e deixa o resto igual. Exceções, liga/desliga por atalho, histórico e aviso discreto. Windows 10 e 11, sem administrador.",
+  "description": "Guarda-costas do volume: você combina a altura certa de cada app (Spotify, navegador, jogo, Discord...) e de cada saída (fone, caixas, HDMI). Se algo estoura, ele baixa só aquele som até a altura combinada e devolve o volume de antes quando passa, sem ficar sobe e desce. Modo fino por app: corta só o instante do estouro (uma explosão, um grito) e deixa o resto igual. E o contrário também: som baixo demais sobe devagar até a altura mínima. Exceções, liga/desliga por atalho, histórico e aviso discreto. Windows 10 e 11, sem administrador.",
   "main": "backend.js",
   "ui": "web/index.html",
   "icon": "icons/audio.png",

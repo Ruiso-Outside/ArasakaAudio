@@ -169,6 +169,11 @@ exports.activate = (ctx) => {
     const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
     const out = { mode, limit: num(r.limit, 5, 100, 80), tol: num(r.tol, 0, 12, 3), speed: ["rapida", "normal", "suave"].includes(r.speed) ? r.speed : "normal" };
     if (r.fine) out.fine = true;   // modo fino (só para apps)
+    if (r.boost) {                 // subir quando o som ficar baixo: altura mínima (abaixo da máxima) e aumento máximo em dB
+      out.boost = true;
+      out.floor = Math.min(out.limit, num(r.floor, 5, 100, Math.max(5, out.limit - 20)));
+      out.maxBoost = num(r.maxBoost, 1, 24, 12);
+    }
     return out;
   };
   const validExe = (k) => typeof k === "string" && (k === "*" || /^[#\w .()+-]{1,80}$/i.test(k));
@@ -227,7 +232,7 @@ exports.activate = (ctx) => {
   ctx.handle("tool:audio_status", () => ({
     ligado: cfg.enabled, situacao: status.state,
     saidas: engine.view.eps.map((e) => ({ nome: e.name, padrao: e.def, altura: e.level, corte_db: e.cutDb, limite_geral: e.rule.mode === "limit" ? e.rule.limit : null,
-      apps: e.apps.filter((a) => a.on).map((a) => ({ app: a.name, altura: a.level, corte_db: a.cutDb, regra: a.rule.mode === "limit" ? `limite ${a.rule.limit}${a.rule.fine ? " (modo fino)" : ""}` : a.rule.mode, modo_fino: a.fine ? (a.fine.err ? "falhou: " + a.fine.err : a.fine.ready ? `ativo, atraso ${a.fine.lat} ms` : "abrindo") : undefined })) })),
+      apps: e.apps.filter((a) => a.on).map((a) => ({ app: a.name, altura: a.level, corte_db: a.cutDb, regra: a.rule.mode === "limit" ? `limite ${a.rule.limit}${a.rule.fine ? " (modo fino)" : ""}${a.rule.boost ? `, sobe até ${a.rule.floor}` : ""}` : a.rule.mode, subindo_db: a.boostDb || undefined, modo_fino: a.fine ? (a.fine.err ? "falhou: " + a.fine.err : a.fine.ready ? `ativo, atraso ${a.fine.lat} ms` : "abrindo") : undefined })) })),
     ultimos_ajustes: history.slice(0, 10).map((h) => ({ quando: new Date(h.at).toLocaleString("pt-BR"), fonte: h.name, baixou_db: h.cutDb, durou_s: h.ms == null ? "ainda baixado" : Math.round(h.ms / 1000) })),
   }));
   ctx.handle("tool:audio_toggle", (args) => ({ ligado: toggle(args && "on" in args ? !!args.on : null) }));

@@ -92,3 +92,8 @@ body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: va
 .fine-btn.on { color: var(--p-info); border-color: rgba(41, 217, 255, .45); background: var(--p-info-soft); }
 .fine-on { color: var(--p-info); }
 .fine-err { color: var(--p-warn); }
+
+/* subida (som baixo) */
+.meter .mark.floor { background: var(--p-info); box-shadow: 0 0 6px var(--p-info); }
+.app .vol small.up { color: var(--p-info); }
+.boostbox h4 { font-size: 14px; font-weight: 600; }

@@ -46,7 +46,8 @@ class Engine {
 
   ruleFor(exe) {
     const r = this.cfg.apps[exe] || this.cfg.apps["*"] || { mode: "off" };
-    return { mode: r.mode || "limit", limit: r.limit == null ? 80 : +r.limit, tol: r.tol == null ? 3 : +r.tol, speed: r.speed || "normal", fine: !!r.fine, own: !!this.cfg.apps[exe] };
+    return { mode: r.mode || "limit", limit: r.limit == null ? 80 : +r.limit, tol: r.tol == null ? 3 : +r.tol, speed: r.speed || "normal", fine: !!r.fine,
+      boost: !!r.boost, floor: r.floor == null ? 60 : +r.floor, maxBoost: r.maxBoost == null ? 12 : +r.maxBoost, own: !!this.cfg.apps[exe] };
   }
   outRuleFor(id) {
     const r = this.cfg.outputs[id] || { mode: "off" };
@@ -117,9 +118,17 @@ class Engine {
         const rule = this.ruleFor(exe);
         const on = this.cfg.enabled && rule.mode === "limit";
         let g = this.groups.get(gk);
-        const sig = [rule.limit, rule.tol, rule.speed, this.cfg.maxCut].join("/");
+        // subida (boost): no modo normal só dá para subir até 100% do app; no modo fino a cópia é amplificada de verdade
+        const roomDb = !rule.boost ? 0 : rule.fine && on ? rule.maxBoost
+          : Math.min(rule.maxBoost, ...list.map(([, st]) => (st.base > 0.0005 ? -linToDb(st.base) : rule.maxBoost)));
+        const roomQ = Math.max(0, Math.floor(roomDb * 2) / 2);
+        const sig = [rule.limit, rule.tol, rule.speed, this.cfg.maxCut, rule.boost, rule.floor, roomQ].join("/");
         if (!g) { g = { lim: new Limiter(), sig: "", ev: null, fine: new Map(), fineErr: null, failedUntil: 0, fineCut: 0, fineHold: 0 }; this.groups.set(gk, g); }
-        if (g.sig !== sig) { g.lim.configure({ limitDb: levelToDb(rule.limit), tolDb: rule.tol, speed: rule.speed, maxCutDb: this.cfg.maxCut }); g.sig = sig; }
+        if (g.sig !== sig) {
+          g.lim.configure({ limitDb: levelToDb(rule.limit), tolDb: rule.tol, speed: rule.speed, maxCutDb: this.cfg.maxCut,
+            boost: rule.boost && roomQ > 0, floorDb: levelToDb(rule.floor), maxBoostDb: roomQ });
+          g.sig = sig;
+        }
 
         // ---------- modo fino: o som do app passa pelo limitador rápido do helper; o original fica em FINE_VOL
         const fineOf = (pid) => (snap.fine || []).find((f) => f.pid === pid && f.ep === ep.id);
@@ -129,6 +138,7 @@ class Engine {
         if (fineWanted) {
           const ceil = dbToLin(levelToDb(rule.limit) + rule.tol);
           const rel = FINE_REL[rule.speed] || 200;
+          const bmul = dbToLin(Math.round(g.lim.boostDb * 2) / 2);   // subida lenta (passos de 0,5 dB; o helper suaviza)
           fineReady = true;
           for (const pid of pids) {
             const f = fineOf(pid);
@@ -147,13 +157,13 @@ class Engine {
               if (fs.sig !== wsig || now - fs.at > 3000) { cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: 0, rel }); fs.sig = wsig; fs.at = now; }
               continue;
             }
-            const gainF = +(st.base / FINE_VOL).toFixed(2);
+            const gainF = +(st.base / FINE_VOL * bmul).toFixed(2);
             const fsig = [ceil.toFixed(4), gainF, rel].join("/");
             const toHold = mine.filter(([, x]) => !x.held);
             if (toHold.length) {
               // troca o original pela cópia num passo só (o helper cala a cópia 40 ms, abaixa o original e compensa)
               for (const [s, x] of toHold) {
-                cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: +(x.base / FINE_VOL).toFixed(2), rel, sid: s.id, hold: FINE_VOL });
+                cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: +(x.base / FINE_VOL * bmul).toFixed(2), rel, sid: s.id, hold: FINE_VOL });
                 x.held = true; x.lastSet = FINE_VOL; x.setAt = now;
               }
               fs.sig = fsig; fs.at = now;
@@ -187,6 +197,7 @@ class Engine {
 
         let gain = 0;
         if (on && !fineReady) gain = g.lim.update(baseDb, now);
+        else if (on && rule.boost) g.lim.update(baseDb, now);   // modo fino: só a subida lenta vale (os picos ficam com o helper)
         else if (g.lim.active || g.lim.gainDb) g.lim.reset();
 
         // comandos: volume = volume da pessoa × corte  (modo fino: FINE_VOL, a cópia tratada toca no lugar)
@@ -211,7 +222,7 @@ class Engine {
         }
 
         // números do modo fino (do helper) e "episódios" para o histórico: um estouro cortado em >= 3 dB
-        let fineView = null, cutDb = -gain, level = heardDb, baseLevelDb = on ? g.lim.levelDb : baseDb, active = g.lim.active;
+        let fineView = null, cutDb = on && !fineReady ? -g.lim.cutDb : 0, level = heardDb, baseLevelDb = on ? g.lim.levelDb : baseDb, active = g.lim.active;
         if (rule.fine && on) {
           const fs = pids.map(fineOf).filter(Boolean);
           const fcut = Math.max(0, ...fs.map((f) => f.cut || 0));
@@ -227,7 +238,7 @@ class Engine {
             cutDb = fcut; active = fcut >= 0.5;
           }
         }
-        const epGain = fineReady ? -g.fineCut : gain;
+        const epGain = fineReady ? -g.fineCut : on ? g.lim.cutDb : 0;   // o histórico registra cortes, não subidas
 
         const name = list[0][0].name;
         this.episode(g, epGain, now, events, { scope: "app", ep: ep.id, epName: ep.name, key: exe, exe, name, base: list[0][1].base, fine: fineReady });
@@ -235,6 +246,7 @@ class Engine {
           exe, name, on: list.some(([s]) => s.on && !s.mute), muted: list.every(([s]) => s.mute), sys: exe === "#system",
           level: Math.round(dbToLevel(level)), baseLevel: Math.round(dbToLevel(baseLevelDb)),
           vol: +(fineReady ? list[0][1].base : list[0][0].vol).toFixed(3), base: +list[0][1].base.toFixed(3), cutDb: +cutDb.toFixed(1), active, rule, fine: fineView,
+          boostDb: +(on && rule.boost ? g.lim.boostDb : 0).toFixed(1), noRoom: !!(on && rule.boost && !rule.fine && roomQ < 1),
         });
       }
 

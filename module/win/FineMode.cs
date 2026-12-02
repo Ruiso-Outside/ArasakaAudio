@@ -171,6 +171,8 @@ namespace ArasakaAudio {
         var tq = new float[look]; // ganho necessário de cada amostra na janela
         int ti = 0;
         float g1 = 1f;
+        float cg = 0f;                       // ganho em uso, indo suave até Gain (~30 ms): sem "degraus" na subida
+        float gk = (float)(1 - Math.Exp(-1.0 / (0.03 * RATE)));
         var fifo = new float[RATE * CH];   // 1 s
         var inBuf = new float[RATE * CH];  // pacote da captura
         var outBuf = new float[RATE * CH]; // pedaço para a saída
@@ -205,10 +207,12 @@ namespace ArasakaAudio {
             recentPeak = Math.Max(raw, recentPeak * 0.7f);
             float relCoef = (float)(1 - Math.Exp(-1.0 / (Math.Max(5f, ReleaseMs) / 1000.0 * RATE)));
             float ceil = Math.Max(0.001f, Ceiling), gain = Gain;
+            if (cg == 0f) cg = gain;
             float mCut = 1f, mIn = 0f, mOut = 0f;
             for (uint i = 0; i < frames; i++) {
               float l = 0, r = 0;
-              if (!silent) { l = inBuf[i * 2] * gain; r = inBuf[i * 2 + 1] * gain; }
+              cg += (gain - cg) * gk;
+              if (!silent) { l = inBuf[i * 2] * cg; r = inBuf[i * 2 + 1] * cg; }
               float a = Math.Max(Math.Abs(l), Math.Abs(r));
               if (a > mIn) mIn = a;
               tq[ti] = a > ceil ? ceil / a : 1f; ti = (ti + 1) % look;

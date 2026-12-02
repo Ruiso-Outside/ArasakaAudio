@@ -5,6 +5,7 @@ Se um app estoura (música alta, anúncio, explosão no jogo), ele baixa **só a
 altura combinada e, quando passa, devolve o volume de antes aos poucos, sem ficar sobe e desce.
 
 - Regra geral para todos os apps e regra própria por app (limite, folga, reação rápida/normal/suave, "nunca mexer")
+- **Subir quando estiver baixo** (por regra): som abaixo da altura mínima por uns segundos sobe devagar (1,5 dB/s) até o aumento máximo; silêncio não sobe, e uma parte alta é cortada na hora. No modo normal só sobe até 100% do app; com o modo fino amplifica de verdade
 - **Modo fino** por app (botão "Fino" no Painel): corta só o instante do estouro (uma explosão, um grito) e deixa o resto do som igual
 - Limite geral por saída (fone, caixas, HDMI): baixa o volume da saída inteira
 - "Usar a altura de agora": calibra o limite com o som que está tocando
@@ -53,6 +54,7 @@ npm test                 # testes do limitador e do motor (sem som de verdade)
 node test/real/probe.js  # Windows: confere se o medidor vem antes ou depois do volume (toca um tom na "Saída Digital")
 node test/real/e2e.js    # Windows: teste completo com som de verdade (só o app do teste tem regra)
 node test/real/fine-probe.js  # Windows: captura por processo + limitador do modo fino, direto no helper
+node test/real/e2e-boost.js   # Windows: subida com modo fino (tom baixo sobe até a altura mínima, trecho alto fica no teto)
 node test/real/e2e-fine.js    # Windows: modo fino completo (explosões curtas, ligar e desligar tocando, auditoria dos comandos)
 npm run dev              # a tela no navegador, http://127.0.0.1:5178 (o kit visual vem de ../repo ou ../ArasakaCentral)
 npm run module           # gera dist/piphin-module-audio-<versão>.zip
