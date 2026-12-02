@@ -1,6 +1,7 @@
 # Teste real: toca um tom numa saída escolhida, com trechos de alturas diferentes.
 # Uso: tone.ps1 -Device "Saída Digital" -Pattern "30:4,3:6,30:8"   (dB abaixo do máximo:segundos, ...)
-param([string]$Device = "", [string]$Pattern = "20:5")
+# -Also "<saída>": abre também uma sessão PARADA (só silêncio) em outra saída, como um app que tem sessão em duas saídas
+param([string]$Device = "", [string]$Pattern = "20:5", [string]$Also = "")
 $ErrorActionPreference = 'Stop'
 Add-Type -Language CSharp -TypeDefinition @'
 using System;
@@ -18,7 +19,7 @@ public static class Tone {
   [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr h, IntPtr hdr, int size);
   [DllImport("winmm.dll")] static extern int waveOutReset(IntPtr h);
   [DllImport("winmm.dll")] static extern int waveOutClose(IntPtr h);
-  public static void Play(string dev, string pattern) {
+  public static void Play(string dev, string pattern, string also) {
     int id = -1;
     for (int i = 0; i < waveOutGetNumDevs(); i++) {
       var c = new WAVEOUTCAPS(); waveOutGetDevCaps((IntPtr)i, ref c, Marshal.SizeOf(c));
@@ -26,6 +27,19 @@ public static class Tone {
       if (id < 0 && dev.Length > 0 && c.name.StartsWith(dev, StringComparison.OrdinalIgnoreCase)) id = i;
     }
     if (dev.Length > 0 && id < 0) throw new Exception("saída não encontrada: " + dev);
+    IntPtr h2 = IntPtr.Zero;
+    if (also.Length > 0) {
+      int id2 = -1;
+      for (int i = 0; i < waveOutGetNumDevs(); i++) { var c = new WAVEOUTCAPS(); waveOutGetDevCaps((IntPtr)i, ref c, Marshal.SizeOf(c)); if (c.name.StartsWith(also, StringComparison.OrdinalIgnoreCase)) { id2 = i; break; } }
+      if (id2 < 0) throw new Exception("saída não encontrada: " + also);
+      var f2 = new WAVEFORMATEX { tag = 1, ch = 2, rate = 44100, bits = 16, align = 4, bps = 44100 * 4 };
+      waveOutOpen(out h2, (IntPtr)id2, ref f2, IntPtr.Zero, IntPtr.Zero, 0);
+      var sil = new short[4410 * 2]; var gs = GCHandle.Alloc(sil, GCHandleType.Pinned);
+      var hs = new WAVEHDR { data = gs.AddrOfPinnedObject(), len = (uint)(sil.Length * 2) };
+      IntPtr ps = Marshal.AllocHGlobal(Marshal.SizeOf(hs)); Marshal.StructureToPtr(hs, ps, false);
+      waveOutPrepareHeader(h2, ps, Marshal.SizeOf(hs)); waveOutWrite(h2, ps, Marshal.SizeOf(hs));
+      Console.WriteLine("sessão parada também em " + id2);
+    }
     const int rate = 44100;
     var parts = pattern.Split(',');
     int total = 0; foreach (var p in parts) total += (int)(double.Parse(p.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture) * rate);
@@ -46,7 +60,8 @@ public static class Tone {
     Console.WriteLine("tocando " + pattern + " em " + id);
     Thread.Sleep((int)(1000.0 * total / rate) + 300);
     waveOutReset(h); waveOutClose(h); gh.Free();
+    if (h2 != IntPtr.Zero) { waveOutReset(h2); waveOutClose(h2); }
   }
 }
 '@
-[Tone]::Play($Device, $Pattern)
+[Tone]::Play($Device, $Pattern, $Also)

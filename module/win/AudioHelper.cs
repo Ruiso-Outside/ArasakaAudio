@@ -202,6 +202,7 @@ namespace ArasakaAudio {
         // {"c":"fine","ep":..,"pid":..,"ceil":..,"gain":..,"rel":..[,"sid":"<sessão>","hold":0.001]}
         int pid = (int)Num(line, "pid", 0); string epId = Str(line, "ep") ?? "";
         if (pid <= 0 || pid == MyPid) return;
+        foreach (var e in Eps.Values) foreach (var x in e.Sessions.Values) if (x.Pid == pid && x.Id.IndexOf(COPY_GUID, StringComparison.OrdinalIgnoreCase) >= 0) return;   // outro leitor do Arasaka Audio
         FineStream f;
         if (Fines.TryGetValue(pid, out f) && (f.EndpointId != epId || (!f.Running && f.Error != null))) { f.Stop(); Fines.Remove(pid); f = null; }
         if (f == null) { f = new FineStream(pid, epId); Fines[pid] = f; f.Start(); }
@@ -327,8 +328,14 @@ namespace ArasakaAudio {
     }
 
     // ------------------------------------------------------------------ foto do momento
+    // a cópia do modo fino tem uma sessão com este GUID; o processo que a toca é um leitor do Arasaka Audio (este ou
+    // outro rodando no PC) e nunca pode ser tratado como app: todas as sessões dele saem marcadas como "self"
+    const string COPY_GUID = "3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0";
+
     static string Snapshot() {
       var sb = new StringBuilder(1024);
+      var ours = new HashSet<int> { MyPid };
+      foreach (var e in Eps.Values) foreach (var x in e.Sessions.Values) if (x.Id.IndexOf(COPY_GUID, StringComparison.OrdinalIgnoreCase) >= 0) ours.Add(x.Pid);
       sb.Append("{\"t\":\"snap\",\"eps\":[");
       bool first = true;
       foreach (var ep in Eps.Values) {
@@ -345,7 +352,7 @@ namespace ArasakaAudio {
           if (!f2) sb.Append(','); f2 = false;
           sb.Append("{\"id\":").Append(Q(s.Id)).Append(",\"pid\":").Append(s.Pid).Append(",\"exe\":").Append(Q(s.Exe)).Append(",\"name\":").Append(Q(s.Name))
             .Append(",\"vol\":").Append(F(sv)).Append(",\"mute\":").Append(sm ? "true" : "false").Append(",\"peak\":").Append(F(sp))
-            .Append(",\"on\":").Append(s.State == 1 ? "true" : "false").Append(s.Self ? ",\"self\":true" : "").Append('}');
+            .Append(",\"on\":").Append(s.State == 1 ? "true" : "false").Append(s.Self || ours.Contains(s.Pid) ? ",\"self\":true" : "").Append('}');
         }
         sb.Append("]}");
       }

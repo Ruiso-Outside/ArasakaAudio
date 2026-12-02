@@ -55,6 +55,7 @@ node test/real/probe.js  # Windows: confere se o medidor vem antes ou depois do 
 node test/real/e2e.js    # Windows: teste completo com som de verdade (só o app do teste tem regra)
 node test/real/fine-probe.js  # Windows: captura por processo + limitador do modo fino, direto no helper
 node test/real/e2e-boost.js   # Windows: subida com modo fino (tom baixo sobe até a altura mínima, trecho alto fica no teto)
+node test/real/e2e-two.js     # Windows: app com sessão em duas saídas (uma cópia só, sem cortes); só mexe no processo do tom
 node test/real/e2e-fine.js    # Windows: modo fino completo (explosões curtas, ligar e desligar tocando, auditoria dos comandos)
 npm run dev              # a tela no navegador, http://127.0.0.1:5178 (o kit visual vem de ../repo ou ../ArasakaCentral)
 npm run module           # gera dist/piphin-module-audio-<versão>.zip

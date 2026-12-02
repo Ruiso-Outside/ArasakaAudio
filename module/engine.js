@@ -37,6 +37,7 @@ class Engine {
     this.sess = new Map();     // id da sessão -> { base, lastSet, setAt, exe, ep }
     this.groups = new Map();   // ep|exe -> { lim, ruleSig, ev }
     this.outs = new Map();     // id da saída -> { base, lastSet, setAt, lim, ruleSig, ev }
+    this.fineAt = new Map();   // modo fino: processo -> saída onde está a cópia dele (uma por processo)
     this.saved = saved && typeof saved === "object" ? { ...saved } : {};   // volumes a restaurar (de uma execução anterior)
     this.snap = null;
     this.view = { eps: [] };
@@ -75,7 +76,9 @@ class Engine {
         if (st && st.lastSet != null && Math.abs(s.vol - st.base) > EPS_VOL) cmds.push({ c: "svol", ep: ep.id, id: s.id, v: st.base });
       }
     }
-    for (const g of this.groups.values()) { for (const pid of g.fine.keys()) cmds.push({ c: "unfine", pid }); g.fine.clear(); }
+    for (const pid of this.fineAt.keys()) cmds.push({ c: "unfine", pid });
+    this.fineAt.clear();
+    for (const g of this.groups.values()) g.fine.clear();
     for (const st of this.sess.values()) { st.lastSet = null; st.held = false; }
     for (const o of this.outs.values()) { o.lastSet = null; }
     for (const g of this.groups.values()) g.lim.reset();
@@ -89,12 +92,21 @@ class Engine {
     const view = { enabled: !!this.cfg.enabled, eps: [] };
     const liveSess = new Set(), liveGroups = new Set(), liveOuts = new Set();
 
+    // modo fino: a captura é do PROCESSO inteiro, então cada processo tem uma cópia só, tocando na saída onde ele está
+    // tocando agora (a saída em uso primeiro). Um app pode ter sessões em várias saídas (ex.: Edge no fone e parado nas
+    // caixas); sem isso, cada saída pedia a cópia para si e uma tomava a da outra a cada 3 s (a música perdia pedaços).
+    const owner = new Map();
+    for (const ep of [...(snap.eps || [])].sort((a, b) => (b.def ? 1 : 0) - (a.def ? 1 : 0)))
+      for (const s of ep.s || []) if (!s.self && !/3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0/i.test(s.id) && s.on && !s.mute && s.pid > 0 && !owner.has(s.pid)) owner.set(s.pid, ep.id);
+    for (const [pid, epId] of this.fineAt) if (!owner.has(pid)) owner.set(pid, epId);   // pausado: a cópia fica onde está
+    const ownerOf = (pid, fallbackEp) => owner.get(pid) || fallbackEp;
+
     for (const ep of snap.eps || []) {
       liveOuts.add(ep.id);
       // ------------------------------------------------ sessões (apps) desta saída, agrupadas por programa
       const byExe = new Map();
       for (const s of ep.s || []) {
-        if (s.self) continue;                 // a cópia do modo fino (o próprio Arasaka Audio)
+        if (s.self || /3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0/i.test(s.id)) continue;   // a cópia do modo fino (Arasaka Audio)
         liveSess.add(s.id);
         let st = this.sess.get(s.id);
         if (!st) {
@@ -103,7 +115,7 @@ class Engine {
           let key = "s:" + s.id;
           if (!this.saved[key]) key = Object.keys(this.saved).find((k) => { const v = this.saved[k]; return v && v.exe === s.exe && v.ep === ep.id && v.set != null && Math.abs(s.vol - v.set) < 0.0015; }) || key;
           const sv = this.saved[key];
-          st = { base: sv ? sv.v : s.vol, lastSet: null, setAt: 0, exe: s.exe, ep: ep.id };
+          st = { base: sv ? sv.v : s.vol, lastSet: null, setAt: 0, exe: s.exe, ep: ep.id, restored: !!sv };
           this.sess.set(s.id, st);
           if (sv) { delete this.saved[key]; if (Math.abs(s.vol - sv.v) > 0.0005) { cmds.push({ c: "svol", ep: ep.id, id: s.id, v: sv.v }); st.lastSet = sv.v; st.setAt = now; } }
         }
@@ -132,7 +144,7 @@ class Engine {
 
         // ---------- modo fino: o som do app passa pelo limitador rápido do helper; o original fica em FINE_VOL
         const fineOf = (pid) => (snap.fine || []).find((f) => f.pid === pid && f.ep === ep.id);
-        const pids = [...new Set(list.map(([s]) => s.pid).filter((p) => p > 0))];
+        const pids = [...new Set(list.map(([s]) => s.pid).filter((p) => p > 0 && ownerOf(p, ep.id) === ep.id))];
         let fineWanted = on && rule.fine && now >= g.failedUntil && pids.length > 0;
         let fineReady = false;
         if (fineWanted) {
@@ -150,6 +162,7 @@ class Engine {
             const st = mine[0][1];
             const fs = g.fine.get(pid) || { sig: "", at: 0 };
             g.fine.set(pid, fs);
+            this.fineAt.set(pid, ep.id);
             if (!(f && f.run)) {
               // a cópia ainda está abrindo: fica calada (gain 0) e o original continua tocando
               fineReady = false;
@@ -160,8 +173,20 @@ class Engine {
             const gainF = +(st.base / FINE_VOL * bmul).toFixed(2);
             const fsig = [ceil.toFixed(4), gainF, rel].join("/");
             const toHold = mine.filter(([, x]) => !x.held);
-            if (toHold.length) {
-              // troca o original pela cópia num passo só (o helper cala a cópia 40 ms, abaixa o original e compensa)
+            const sib = mine.find(([, x]) => x.held);
+            if (toHold.length && sib) {
+              // a cópia deste processo já está tocando (outra aba, outro vídeo): a sessão nova só é abaixada, sem calar
+              // a cópia (o que já toca não pode ter buraco). Se o Windows já abriu a sessão em 0,1% (volume guardado do
+              // programa), ela fica com o volume da pessoa das outras sessões.
+              for (const [s, x] of toHold) {
+                for (let i = cmds.length - 1; i >= 0; i--) if (cmds[i].c === "svol" && cmds[i].id === s.id) cmds.splice(i, 1);
+                if (!x.restored && Math.abs(s.vol - FINE_VOL) < 0.0003) x.base = sib[1].base;
+                else if (Math.abs(s.vol - FINE_VOL) >= 0.0003) cmds.push({ c: "svol", ep: ep.id, id: s.id, v: FINE_VOL });
+                x.held = true; x.lastSet = FINE_VOL; x.setAt = now;
+              }
+            }
+            if (toHold.length && !sib) {
+              // troca o original pela cópia num passo só (o helper cala a cópia até o som abaixado chegar, abaixa o original e compensa)
               for (const [s, x] of toHold) {
                 cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: +(x.base / FINE_VOL * bmul).toFixed(2), rel, sid: s.id, hold: FINE_VOL });
                 x.held = true; x.lastSet = FINE_VOL; x.setAt = now;
@@ -203,8 +228,8 @@ class Engine {
         // comandos: volume = volume da pessoa × corte  (modo fino: FINE_VOL, a cópia tratada toca no lugar)
         const k = dbToLin(gain);
         for (const [s, st] of list) {
+          if (!fineWanted || !pids.includes(s.pid)) st.held = false;
           const hold = fineReady && st.held;
-          if (!fineWanted) st.held = false;
           if (st.lastSet == null && gain === 0 && !hold) continue;            // nunca mexemos e não há o que cortar
           const want = hold ? FINE_VOL : Math.max(0, Math.min(1, st.base * k));
           const back = !hold && gain === 0;
@@ -216,9 +241,10 @@ class Engine {
           } else if (back && Math.abs(s.vol - st.base) <= EPS_VOL && now - st.setAt > USER_GRACE_MS) st.lastSet = null;   // voltou ao da pessoa: larga
         }
         // desliga as cópias só depois de devolver o volume do original (sem buraco no som)
-        if (!fineWanted && g.fine.size) {
-          for (const pid of g.fine.keys()) cmds.push({ c: "unfine", pid });
-          g.fine.clear();
+        for (const pid of [...g.fine.keys()]) {
+          if (fineWanted && pids.includes(pid)) continue;
+          if (this.fineAt.get(pid) === ep.id) { cmds.push({ c: "unfine", pid }); this.fineAt.delete(pid); }
+          g.fine.delete(pid);
         }
 
         // números do modo fino (do helper) e "episódios" para o histórico: um estouro cortado em >= 3 dB
@@ -295,7 +321,11 @@ class Engine {
       if (st.lastSet != null && Math.abs(st.lastSet - st.base) > 0.0005) this.saved["x:" + st.ep + "|" + st.exe] = { ep: st.ep, v: +st.base.toFixed(4), exe: st.exe, set: +st.lastSet.toFixed(4) };
       this.sess.delete(id);
     }
-    for (const [k, g] of [...this.groups]) if (!liveGroups.has(k)) { for (const pid of g.fine.keys()) cmds.push({ c: "unfine", pid }); this.closeEpisode(g, now, events); this.groups.delete(k); }
+    for (const [k, g] of [...this.groups]) if (!liveGroups.has(k)) {
+      const epId = k.slice(0, k.lastIndexOf("|"));
+      for (const pid of g.fine.keys()) if (this.fineAt.get(pid) === epId) { cmds.push({ c: "unfine", pid }); this.fineAt.delete(pid); }
+      this.closeEpisode(g, now, events); this.groups.delete(k);
+    }
     for (const [k, o] of [...this.outs]) if (!liveOuts.has(k)) { this.closeEpisode(o, now, events); this.outs.delete(k); }
 
     view.eps.sort((a, b) => (b.def - a.def) || a.name.localeCompare(b.name));

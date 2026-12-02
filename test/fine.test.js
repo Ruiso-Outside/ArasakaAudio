@@ -196,3 +196,95 @@ test("app fechado com o volume cortado (modo normal) também volta certo", () =>
   assert.strictEqual(w.apps.get("b").vol, 0.9);
 });
 
+
+// ------------------------------------------------------------------ app com sessões em duas saídas (bug da 1.1.0)
+// O Edge tinha uma sessão tocando no fone e outra parada nas caixas, do MESMO processo. As duas pediam a cópia do modo
+// fino para saídas diferentes e, a cada 3 s, uma tomava a cópia da outra: a cópia era desligada e religada e o volume
+// do Edge voltava ao modo normal por um instante (a música "perdia um pedaço").
+class World2 {
+  constructor() {
+    this.eps = { FONE: { def: true }, CAIXA: { def: false } };
+    this.apps = new Map();   // id -> { ep, pid, exe, vol, src, on }
+    this.fines = new Map();  // pid -> { ep, gain, ceil, run }
+    this.log = [];
+  }
+  add(id, ep, pid, exe, vol, srcDb, on = true) { this.apps.set(id, { ep, pid, exe, vol, src: dbToLin(srcDb), on }); }
+  snap() {
+    const fine = [...this.fines].map(([pid, f]) => { const r = { pid, ep: f.ep, run: f.run, cut: 0, in: 0.01, out: 0.01, lat: 33 }; f.run = true; return r; });
+    return {
+      eps: Object.entries(this.eps).map(([id, e]) => ({ id, name: id, def: e.def, vol: 1, db: 0, min: -63, max: 0, mute: false, peak: 0,
+        s: [...this.apps].filter(([, a]) => a.ep === id).map(([sid, a]) => ({ id: sid, pid: a.pid, exe: a.exe, name: a.exe, vol: a.vol, mute: false, peak: a.on ? a.src : 0, on: a.on })) })),
+      fine,
+    };
+  }
+  apply(cmds) {
+    for (const c of cmds) {
+      this.log.push(c);
+      if (c.c === "svol") this.apps.get(c.id).vol = c.v;
+      if (c.c === "fine") {
+        const f = this.fines.get(c.pid);
+        // como o helper: a mesma cópia (por processo) pedida para outra saída é recriada do zero
+        if (f && f.ep !== c.ep) { this.fines.delete(c.pid); this.log.push({ c: "RECRIOU", pid: c.pid }); }
+        const g = this.fines.get(c.pid); if (g) Object.assign(g, c); else this.fines.set(c.pid, { ...c, run: false });
+        if (c.sid) this.apps.get(c.sid).vol = c.hold;
+      }
+      if (c.c === "unfine") { this.fines.delete(c.pid); this.log.push({ c: "DESLIGOU", pid: c.pid }); }
+    }
+  }
+}
+function run2(eng, w, ms, t) { for (let i = 0; i < ms / TICK; i++, t.now += TICK) w.apply(eng.tick(w.snap(), t.now).cmds); }
+
+test("mesmo processo com sessão em duas saídas: uma cópia só, na saída onde está tocando, sem cortes", () => {
+  const w = new World2();
+  w.add("fone", "FONE", 17964, "msedge", 0.45, -20, true);
+  w.add("caixa", "CAIXA", 17964, "msedge", 1, -20, false);   // parada nas caixas
+  const eng = new Engine({ cfg: { apps: { "*": { mode: "off" }, msedge: { mode: "limit", limit: 38, tol: 3, speed: "rapida", fine: true } } } });
+  const t = { now: 1000 };
+  run2(eng, w, 2000, t);
+  const start = w.log.length;
+  run2(eng, w, 15000, t);
+  const later = w.log.slice(start);
+  assert.ok(!later.some((c) => c.c === "RECRIOU" || c.c === "DESLIGOU"), "a cópia nunca é recriada nem desligada: " + JSON.stringify(later.filter((c) => c.c !== "fine")));
+  assert.ok(!later.some((c) => c.c === "svol"), "o volume do Edge não mexe mais: " + JSON.stringify(later.filter((c) => c.c === "svol")));
+  assert.ok(later.filter((c) => c.c === "fine").every((c) => c.ep === "FONE"), "a cópia toca no fone");
+  assert.strictEqual(w.apps.get("fone").vol, 0.001);
+  assert.strictEqual(w.apps.get("caixa").vol, 1, "a sessão parada das caixas não é tocada");
+});
+
+test("o app troca de saída (fone -> caixas): a cópia vai junto", () => {
+  const w = new World2();
+  w.add("fone", "FONE", 50, "spotify", 0.8, -20, true);
+  w.add("caixa", "CAIXA", 50, "spotify", 0.8, -20, false);
+  const eng = new Engine({ cfg: { apps: { "*": { mode: "off" }, spotify: { mode: "limit", limit: 70, tol: 3, fine: true } } } });
+  const t = { now: 1000 };
+  run2(eng, w, 2000, t);
+  assert.strictEqual(w.fines.get(50).ep, "FONE");
+  w.apps.get("fone").on = false; w.apps.get("caixa").on = true;   // a pessoa trocou a saída do Spotify
+  run2(eng, w, 2000, t);
+  assert.strictEqual(w.fines.get(50).ep, "CAIXA");
+  assert.ok(w.fines.get(50).run);
+  assert.strictEqual(w.apps.get("caixa").vol, 0.001);
+});
+
+test("sessão nova do mesmo app com a cópia já tocando: entra sem calar a música", () => {
+  const w = new World2();
+  w.add("a", "FONE", 9, "msedge", 0.45, -20, true);
+  const eng = new Engine({ cfg: { apps: { "*": { mode: "off" }, msedge: { mode: "limit", limit: 70, tol: 3, fine: true } } } });
+  const t = { now: 1000 };
+  run2(eng, w, 2000, t);
+  // nova aba tocando: o Windows abre a sessão com o volume guardado do programa (0,1%)
+  w.add("b", "FONE", 9, "msedge", 0.001, -20, true);
+  const start = w.log.length;
+  run2(eng, w, 2000, t);
+  const later = w.log.slice(start);
+  assert.ok(!later.some((c) => c.sid), "sem troca com silêncio: " + JSON.stringify(later));
+  assert.ok(Math.abs(w.fines.get(9).gain - 450) < 1, "a cópia continua no volume da pessoa (45%)");
+  assert.strictEqual(w.apps.get("b").vol, 0.001);
+  // e uma sessão nova que abre num volume normal só é abaixada (sem calar a cópia)
+  w.add("c", "FONE", 9, "msedge", 0.45, -20, true);
+  const s2 = w.log.length;
+  run2(eng, w, 1000, t);
+  const l2 = w.log.slice(s2);
+  assert.ok(!l2.some((c) => c.sid), "sem troca com silêncio: " + JSON.stringify(l2));
+  assert.strictEqual(w.apps.get("c").vol, 0.001);
+});
