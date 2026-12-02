@@ -1,0 +1,26 @@
+{
+  "id": "audio",
+  "name": "Arasaka Audio",
+  "version": "0.0.0",
+  "description": "Guarda-costas do volume: você combina a altura certa de cada app (Spotify, navegador, jogo, Discord...) e de cada saída (fone, caixas, HDMI). Se algo estoura, ele baixa só aquele som até a altura combinada e devolve o volume de antes quando passa, sem ficar sobe e desce. Exceções, liga/desliga por atalho, histórico e aviso discreto. Windows 10 e 11, sem administrador.",
+  "main": "backend.js",
+  "ui": "web/index.html",
+  "icon": "icons/audio.png",
+  "accent": "#ff0000",
+  "minHub": "1.8.0",
+  "tools": [
+    {
+      "name": "audio_status",
+      "title": "Volume dos apps agora",
+      "readOnly": true,
+      "description": "Mostra o Arasaka Audio agora: se está ligado, as saídas de som (fone, caixas, HDMI) com a altura de cada app tocando (0 a 100), a regra de cada um, quanto está sendo baixado e os últimos ajustes feitos.",
+      "input": { "type": "object", "properties": {} }
+    },
+    {
+      "name": "audio_toggle",
+      "title": "Ligar ou desligar o Arasaka Audio",
+      "description": "Liga ou desliga a proteção de volume do Arasaka Audio. Ao desligar, todos os volumes voltam ao que a pessoa tinha deixado.",
+      "input": { "type": "object", "properties": { "on": { "type": "boolean", "description": "true liga, false desliga; sem isso, inverte" } } }
+    }
+  ]
+}
