@@ -1,7 +1,7 @@
 {
   "name": "arasaka-audio",
   "productName": "Arasaka Audio",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Arasaka Audio: segura o volume de cada app e de cada saída na altura combinada; módulo da Arasaka Central",
   "author": "Piphin Studio",
   "private": true,

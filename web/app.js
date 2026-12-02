@@ -291,7 +291,7 @@ function settings() {
   const p = S.prefs;
   return `<div class="p-head"><div><h1>Ajustes</h1></div></div>
   <div class="settings">
-    <div class="set card flat"><div><h4>Avisar quando baixar</h4><p>Uma notificação discreta quando algo estoura de verdade (no máximo uma por app a cada 10 minutos).</p></div>
+    <div class="set card flat"><div><h4>Avisar quando baixar</h4><p>Desligado de fábrica. Se ligar: uma notificação discreta quando algo estoura de verdade (no máximo uma por app a cada 10 minutos) e ao ligar/desligar pelo atalho.</p></div>
       <label class="switch"><input type="checkbox" data-pref="notify" ${p.notify ? "checked" : ""}><span></span></label></div>
     <div class="set card flat"><div><h4>Continuar com a Central fechada</h4><p>Fechar a janela só esconde a Central perto do relógio, e o volume continua protegido.</p></div>
       <label class="switch"><input type="checkbox" data-pref="background" ${p.background ? "checked" : ""}><span></span></label></div>

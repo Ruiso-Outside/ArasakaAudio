@@ -15,7 +15,8 @@ const HISTORY_MAX = 400;
 const NOTIFY_MIN_CUT = 6;        // só avisa quando o corte foi de verdade (dB)
 const NOTIFY_GAP_MS = 10 * 60 * 1000;   // no máximo um aviso por app a cada 10 min
 const HOTKEY_DEFAULT = "CommandOrControl+Alt+L";
-const PREFS_DEFAULT = { notify: true, background: true, hotkey: HOTKEY_DEFAULT };
+// avisos desligados por padrão: o módulo é para dar praticidade, não para apitar (a pessoa liga em Ajustes se quiser)
+const PREFS_DEFAULT = { notify: false, background: true, hotkey: HOTKEY_DEFAULT, v: 2 };
 
 function readJson(file, dflt) { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return dflt; } }
 function writeJson(file, data) {
@@ -31,6 +32,9 @@ exports.activate = (ctx) => {
   const saved = readJson(F.cfg, {});
   let cfg = normCfg(saved.cfg);
   let prefs = { ...PREFS_DEFAULT, ...(saved.prefs || {}) };
+  // 1.1.1: quem veio das versões com aviso ligado de fábrica passa a ficar sem avisos (uma vez só)
+  const migrated = !(saved.prefs && saved.prefs.v >= 2);
+  if (migrated) { prefs.notify = false; prefs.v = 2; }
   let history = readJson(F.hist, []);
   if (!Array.isArray(history)) history = [];
   const engine = new Engine({ cfg, saved: readJson(F.touched, {}) });
@@ -159,7 +163,7 @@ exports.activate = (ctx) => {
   if (ctx.host.on) ctx.host.on("hotkey", (acc) => {
     if (acc !== hotkey) return;
     const on = toggle();
-    ctx.host.notify("Arasaka Audio", on ? T("Ligado: o volume volta a ser vigiado.") : T("Desligado: os volumes voltaram ao que você deixou.")).catch(() => {});
+    if (prefs.notify) ctx.host.notify("Arasaka Audio", on ? T("Ligado: o volume volta a ser vigiado.") : T("Desligado: os volumes voltaram ao que você deixou.")).catch(() => {});
   });
 
   // ------------------------------------------------------------------ canais da tela
@@ -250,6 +254,7 @@ exports.activate = (ctx) => {
       await new Promise((r) => { const t = setTimeout(() => { try { p.kill(); } catch { /* já saiu */ } r(); }, 1500); p.on("exit", () => { clearTimeout(t); r(); }); });
     }
   });
+  if (migrated && saved.prefs) saveCfg();
   startHelper();
   keepAlive();
   bindHotkey().catch(() => {});
