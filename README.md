@@ -60,3 +60,7 @@ npm run release          # push + tag vX.Y.Z + Release com o zip (ou crie a tag 
 ```
 
 Atenção: `npm run dev` usa os seus apps de verdade. Os testes reais tocam o tom na saída escolhida (padrão "Saída Digital").
+
+## Licença
+
+PolyForm Strict 1.0.0 (veja `LICENSE.md`), como os outros módulos da Arasaka Central.
