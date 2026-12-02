@@ -87,7 +87,7 @@ exports.activate = (ctx) => {
     const now = Date.now();
     const { cmds, events } = engine.tick(snap, now);
     for (const c of cmds) send(c);
-    if (cmds.length) saveTouched();
+    if (cmds.length || nsnap % 20 === 0) saveTouched();   // inclui apps que fecharam com o volume mexido
     for (const e of events) onEvent(e);
     // alturas recentes para calibrar
     for (const ep of engine.view.eps) {
@@ -108,7 +108,7 @@ exports.activate = (ctx) => {
   const lastNotice = new Map();
   function onEvent(e) {
     if (e.type === "start") {
-      history.unshift({ id: e.at + ":" + e.key, at: e.at, scope: e.scope, key: e.key, exe: e.exe, name: e.name, ep: e.ep, epName: e.epName, cutDb: +e.cutDb.toFixed(1), ms: null, base: e.base });
+      history.unshift({ id: e.at + ":" + e.key, at: e.at, scope: e.scope, key: e.key, exe: e.exe, name: e.name, ep: e.ep, epName: e.epName, cutDb: +e.cutDb.toFixed(1), ms: null, base: e.base, fine: !!e.fine });
       if (history.length > HISTORY_MAX) history.length = HISTORY_MAX;
       saveHist();
       ctx.emit("history", history.slice(0, 1));
@@ -120,7 +120,9 @@ exports.activate = (ctx) => {
         h.told = true;
         lastNotice.set(e.key, Date.now());
         const who = e.scope === "output" ? T("A saída {0}", e.name) : e.name;
-        ctx.host.notify("Arasaka Audio", T("{0} estourou: baixei {1} dB. O volume volta sozinho quando passar.", who, e.cutDb.toFixed(0))).catch(() => {});
+        ctx.host.notify("Arasaka Audio", e.fine
+          ? T("{0} estourou: cortei só o pico ({1} dB), o resto do som seguiu igual.", who, e.cutDb.toFixed(0))
+          : T("{0} estourou: baixei {1} dB. O volume volta sozinho quando passar.", who, e.cutDb.toFixed(0))).catch(() => {});
       }
     }
   }
@@ -165,7 +167,9 @@ exports.activate = (ctx) => {
     if (!r || typeof r !== "object") return null;
     const mode = ["limit", "ignore", "off"].includes(r.mode) ? r.mode : "limit";
     const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, +v)) : d);
-    return { mode, limit: num(r.limit, 5, 100, 80), tol: num(r.tol, 0, 12, 3), speed: ["rapida", "normal", "suave"].includes(r.speed) ? r.speed : "normal" };
+    const out = { mode, limit: num(r.limit, 5, 100, 80), tol: num(r.tol, 0, 12, 3), speed: ["rapida", "normal", "suave"].includes(r.speed) ? r.speed : "normal" };
+    if (r.fine) out.fine = true;   // modo fino (só para apps)
+    return out;
   };
   const validExe = (k) => typeof k === "string" && (k === "*" || /^[#\w .()+-]{1,80}$/i.test(k));
 
@@ -177,6 +181,14 @@ exports.activate = (ctx) => {
     const r = cleanRule(rule);
     if (r && exe !== "*") apps[exe] = r; else if (r) apps["*"] = r; else if (exe !== "*") delete apps[exe];
     apply({ ...cfg, apps });
+    return cfg;
+  });
+  // liga/desliga o modo fino de um app (cria a regra própria a partir da regra geral, se ainda não houver)
+  ctx.handle("setFine", (exe, on) => {
+    if (!validExe(exe) || exe === "*") throw new Error("app inválido");
+    const base = cfg.apps[exe] || { ...(cfg.apps["*"] || {}), mode: "limit" };
+    const r = cleanRule({ ...base, mode: "limit", fine: !!on });   // modo fino sempre limita
+    apply({ ...cfg, apps: { ...cfg.apps, [exe]: r } });
     return cfg;
   });
   ctx.handle("setOutput", (id, rule) => {
@@ -215,7 +227,7 @@ exports.activate = (ctx) => {
   ctx.handle("tool:audio_status", () => ({
     ligado: cfg.enabled, situacao: status.state,
     saidas: engine.view.eps.map((e) => ({ nome: e.name, padrao: e.def, altura: e.level, corte_db: e.cutDb, limite_geral: e.rule.mode === "limit" ? e.rule.limit : null,
-      apps: e.apps.filter((a) => a.on).map((a) => ({ app: a.name, altura: a.level, corte_db: a.cutDb, regra: a.rule.mode === "limit" ? `limite ${a.rule.limit}` : a.rule.mode })) })),
+      apps: e.apps.filter((a) => a.on).map((a) => ({ app: a.name, altura: a.level, corte_db: a.cutDb, regra: a.rule.mode === "limit" ? `limite ${a.rule.limit}${a.rule.fine ? " (modo fino)" : ""}` : a.rule.mode, modo_fino: a.fine ? (a.fine.err ? "falhou: " + a.fine.err : a.fine.ready ? `ativo, atraso ${a.fine.lat} ms` : "abrindo") : undefined })) })),
     ultimos_ajustes: history.slice(0, 10).map((h) => ({ quando: new Date(h.at).toLocaleString("pt-BR"), fonte: h.name, baixou_db: h.cutDb, durou_s: h.ms == null ? "ainda baixado" : Math.round(h.ms / 1000) })),
   }));
   ctx.handle("tool:audio_toggle", (args) => ({ ligado: toggle(args && "on" in args ? !!args.on : null) }));

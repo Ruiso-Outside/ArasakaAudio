@@ -19,7 +19,7 @@ function toast(text, kind = "") {
   setTimeout(() => t.remove(), 4000);
 }
 const fmtTime = (ms) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-const fmtDur = (ms) => ms == null ? "ainda baixado" : ms < 60000 ? `voltou em ${Math.max(1, Math.round(ms / 1000))} s` : `voltou em ${Math.round(ms / 60000)} min`;
+const fmtDur = (ms, fine) => ms == null ? (fine ? "cortando picos" : "ainda baixado") : fine ? `picos por ${Math.max(1, Math.round(ms / 1000))} s` : ms < 60000 ? `voltou em ${Math.max(1, Math.round(ms / 1000))} s` : `voltou em ${Math.round(ms / 60000)} min`;
 const hotkeyLabel = (h) => String(h || "").replace("CommandOrControl", "Ctrl").replace(/\+/g, " + ");
 const pct = (v) => Math.round((v || 0) * 100) + "%";
 const appName = (exe) => exe === "*" ? "Todos os apps" : exe === "#system" ? "Sons do sistema" : (findApp(exe) || {}).name || exe;
@@ -102,22 +102,33 @@ function output(e, other) {
     </div>
   </section>`;
 }
-function ruleText(r) {
+function ruleText(r, fine) {
   if (r.mode === "ignore") return `<span class="muted">nunca mexer</span>`;
   if (r.mode === "off") return `<span class="muted">sem limite</span>`;
-  return `<span class="muted">limite ${r.limit}${r.own ? "" : " (geral)"}</span>`;
+  let f = "";
+  if (fine && fine.err) f = ` · <span class="fine-err" title="${esc(fine.err)}">modo fino não funcionou aqui, usando o normal</span>`;
+  else if (fine && fine.ready) f = ` · <span class="fine-on">modo fino · ${fine.lat} ms</span>`;
+  else if (r.fine) f = ` · <span class="muted">modo fino abrindo...</span>`;
+  return `<span class="muted">limite ${r.limit}${r.own ? "" : " (geral)"}</span>${f}`;
+}
+function volText(a) {
+  if (a.fine && a.fine.ready) return a.active ? `${pct(a.base)}<br><small>pico −${a.cutDb} dB</small>` : pct(a.base);
+  return a.active ? `${pct(a.base)} → ${pct(a.vol)}<br><small>−${a.cutDb} dB</small>` : pct(a.vol);
 }
 function appRow(e, a) {
   return `<div class="app ${a.on ? "" : "idle"}" data-app="${esc(e.id + "|" + a.exe)}">
-    <div class="nm"><b title="${esc(a.exe)}">${esc(a.name)}</b><span data-k="rule">${ruleText(a.rule)}</span></div>
+    <div class="nm"><b title="${esc(a.exe)}">${esc(a.name)}</b><span data-k="rule">${ruleText(a.rule, a.fine)}</span></div>
     <div data-k="meter">${meter(a.level, a.rule)}</div>
-    <div class="vol ${a.active ? "cut" : ""}" data-k="vol">${a.active ? `${pct(a.base)} → ${pct(a.vol)}<br><small>−${a.cutDb} dB</small>` : pct(a.vol)}</div>
-    <div class="acts"><button class="btn sm" data-act="editApp" data-exe="${esc(a.exe)}"><i class="i i-sliders-horizontal"></i>Regra</button></div>
+    <div class="vol ${a.active ? "cut" : ""}" data-k="vol">${volText(a)}</div>
+    <div class="acts">
+      ${a.sys || a.rule.mode === "ignore" ? "" : `<button class="btn sm fine-btn ${a.rule.fine ? "on" : ""}" data-act="fine" data-exe="${esc(a.exe)}" title="Modo fino: corta só o instante do estouro (explosão, grito) e deixa o resto igual. Atrasa o som deste app em uns 30 ms."><i class="i i-zap"></i>Fino ${a.rule.fine ? "ligado" : "desligado"}</button>`}
+      <button class="btn sm" data-act="editApp" data-exe="${esc(a.exe)}"><i class="i i-sliders-horizontal"></i>Regra</button>
+    </div>
   </div>`;
 }
 // atualização ao vivo: só mexe nas barras e números; refaz tudo quando muda o que aparece
 function sigOf(v) {
-  return JSON.stringify([S.cfg.enabled, S.showOthers, S.status.state, v.eps.map((e) => [e.id, e.def, e.mute, Math.round(e.vol * 100), e.rule, e.apps.map((a) => [a.exe, a.on || a.active, a.rule])])]);
+  return JSON.stringify([S.cfg.enabled, S.showOthers, S.status.state, v.eps.map((e) => [e.id, e.def, e.mute, Math.round(e.vol * 100), e.rule, e.apps.map((a) => [a.exe, a.on || a.active, a.rule, !!(a.fine && a.fine.err)])])]);
 }
 function live() {
   if (S.tab !== "panel" || !$("#content .power")) return;
@@ -135,7 +146,8 @@ function live() {
       setMeter($('[data-k="meter"]', row), a.level);
       const vol = $('[data-k="vol"]', row);
       vol.classList.toggle("cut", a.active);
-      vol.innerHTML = a.active ? `${pct(a.base)} → ${pct(a.vol)}<br><small>−${a.cutDb} dB</small>` : pct(a.vol);
+      vol.innerHTML = volText(a);
+      $('[data-k="rule"]', row).innerHTML = ruleText(a.rule, a.fine);
     }
   }
   if (S.editor) S.editor.tick();
@@ -170,6 +182,9 @@ function openEditor({ scope, key, title, rule, inherit }) {
       <label class="lbl">Reação <b class="txt" id="edSpV">${SPEED_HINT[r.speed]}</b></label>
       <div class="seg" id="edSpeed">${Object.entries(SPEED).map(([k, t]) => `<button data-s="${k}" class="${k === r.speed ? "active" : ""}">${t}</button>`).join("")}</div>
     </div>
+    ${scope === "app" && key !== "*" ? `<div class="lim-only set" style="padding:12px 0 0;border:0;background:none">
+      <div><h4>Modo fino</h4><p class="hint" style="margin:0">Em vez de baixar o volume do app, corta só o instante do estouro (uma explosão, um grito) e deixa o resto do som igual. O som deste app chega uns 30 ms atrasado: ótimo para música, vídeo e jogos casuais; em jogo competitivo ou call, teste antes.</p></div>
+      <label class="switch"><input type="checkbox" id="edFine" ${r.fine ? "checked" : ""}><span></span></label></div>` : ""}
     <div class="modal-actions">
       <button class="btn ghost" id="edCancel">Cancelar</button>
       <button class="btn primary" id="edSave"><i class="i i-check"></i>Salvar</button>
@@ -195,7 +210,7 @@ function openEditor({ scope, key, title, rule, inherit }) {
   };
   $("#edCancel").onclick = closeModal;
   $("#edSave").onclick = async () => {
-    const rule = mode === "inherit" ? null : { mode, limit: +$("#edLim").value, tol: +$("#edTol").value, speed: r.speed };
+    const rule = mode === "inherit" ? null : { mode, limit: +$("#edLim").value, tol: +$("#edTol").value, speed: r.speed, fine: !!($("#edFine") && $("#edFine").checked) };
     try {
       S.cfg = await call(scope === "output" ? "setOutput" : "setApp", key, rule);
       closeModal(); S.sig = ""; render(); toast("Regra salva");
@@ -210,7 +225,7 @@ function rules() {
   const gen = S.cfg.apps["*"] || { mode: "off" };
   const outs = Object.entries(S.cfg.outputs);
   const epName = (id) => (S.view.eps.find((e) => e.id === id) || {}).name || "Saída desconectada";
-  const desc = (r) => r.mode === "ignore" ? "nunca mexer" : r.mode === "off" ? "sem limite" : `limite ${r.limit} · folga ${r.tol} dB · reação ${SPEED[r.speed].toLowerCase()}`;
+  const desc = (r) => r.mode === "ignore" ? "nunca mexer" : r.mode === "off" ? "sem limite" : `limite ${r.limit} · folga ${r.tol} dB · reação ${SPEED[r.speed].toLowerCase()}${r.fine ? " · modo fino" : ""}`;
   return `
     <div class="p-head"><div><h1>Regras</h1><p>Qual a altura certa de cada coisa. App sem regra própria segue a regra geral.</p></div></div>
     <div class="p-section">Regra geral dos apps</div>
@@ -238,8 +253,8 @@ function historyView() {
     <div class="card hist" style="padding:0">${S.history.length ? S.history.map((h) => `<div class="hrow">
       <time>${fmtTime(h.at)}</time>
       <div><b>${esc(h.scope === "output" ? "Saída inteira" : h.name)}</b> <span class="muted">· ${esc(h.epName || "")}</span></div>
-      <span class="db">−${h.cutDb} dB</span>
-      <span class="dur">${fmtDur(h.ms)}</span></div>`).join("")
+      <span class="db">${h.fine ? "pico " : ""}−${h.cutDb} dB</span>
+      <span class="dur">${fmtDur(h.ms, h.fine)}</span></div>`).join("")
       : `<div class="empty-apps">Nada ainda. Quando alguma coisa estourar, aparece aqui.</div>`}</div>`;
 }
 
@@ -261,6 +276,7 @@ function settings() {
   <div class="card help">
     <p>O Arasaka Audio olha a altura do som de cada app (Spotify, navegador, jogo, Discord...) várias vezes por segundo. Se um deles passa da <b>altura combinada</b> mais a <b>folga</b>, ele baixa o volume <b>só daquele app</b> no Mixer de Volume do Windows, até voltar à altura combinada.</p>
     <p>Quando o som normaliza, ele espera um pouco e devolve o volume de antes, aos poucos, para não ficar sobe e desce. Se você mexer no volume no meio, ele respeita o que você escolheu.</p>
+    <p><b>Modo fino</b> (botão "Fino" em cada app): o Arasaka Audio passa o som do app por um limitador próprio, que corta só o instante do estouro (uma explosão, um grito) em milésimos de segundo e deixa o resto igual. O app fica em 0,1% no Mixer e a versão tratada toca no lugar, com uns 30 ms de atraso. Desligou, tudo volta como estava.</p>
     <p>Ao desligar, fechar a Central ou desinstalar, todos os volumes voltam ao que você tinha deixado. Não precisa de administrador e nada sai do seu PC.</p>
   </div>`;
 }
@@ -284,6 +300,11 @@ document.addEventListener("click", async (ev) => {
     else if (act === "editOut") {
       const id = b.dataset.id;
       openEditor({ scope: "output", key: id, title: "Limite geral · " + ((S.view.eps.find((e) => e.id === id) || {}).name || "saída"), rule: S.cfg.outputs[id] });
+    }
+    else if (act === "fine") {
+      const exe = b.dataset.exe, on = !(S.cfg.apps[exe] && S.cfg.apps[exe].fine);
+      S.cfg = await call("setFine", exe, on); S.sig = ""; render();
+      toast(on ? "Modo fino ligado: só os picos deste app serão cortados" : "Modo fino desligado");
     }
     else if (act === "delApp") { S.cfg = await call("setApp", b.dataset.exe, null); render(); }
     else if (act === "delOut") { S.cfg = await call("setOutput", b.dataset.id, null); render(); }

@@ -86,3 +86,9 @@ body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: va
   .app .vol { text-align: left; }
   .hrow { grid-template-columns: 1fr auto; }
 }
+
+/* modo fino */
+.fine-btn { color: var(--p-text-3); }
+.fine-btn.on { color: var(--p-info); border-color: rgba(41, 217, 255, .45); background: var(--p-info-soft); }
+.fine-on { color: var(--p-info); }
+.fine-err { color: var(--p-warn); }

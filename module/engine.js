@@ -3,6 +3,8 @@
 //
 // Foto (snap): { eps: [{ id, name, def, vol, db, min, max, mute, peak, s: [{ id, pid, exe, name, vol, mute, peak, on }] }] }
 // Comandos: { c: "svol", ep, id, v }  volume de uma sessão (0..1)   |   { c: "epdb", ep, db }  volume da saída em dB
+//           { c: "fine", ep, pid, ceil, gain, rel } / { c: "unfine", pid }   modo fino de um processo (helper)
+// A foto também traz fine: [{ pid, ep, run, cut, in, out, lat, err }] e marca com self a sessão do próprio helper.
 // Eventos: { type: "start" | "update" | "end", scope: "app" | "output", ep, epName, key, exe, name, cutDb, base, at, ms }
 const { Limiter, levelToDb, dbToLevel, linToDb, dbToLin } = require("./limiter");
 
@@ -15,6 +17,8 @@ const DEFAULTS = {
 const USER_GRACE_MS = 400;   // depois de mudarmos um volume, quanto esperar antes de achar que foi a pessoa que mexeu
 const EPS_VOL = 0.004;       // diferença mínima para mandar um volume novo (sessão, 0..1)
 const EPS_DB = 0.25;         // idem, saída (dB)
+const FINE_VOL = 0.001;      // modo fino: volume em que o app original fica (-60 dB, inaudível); a cópia é compensada ×1000
+const FINE_REL = { rapida: 80, normal: 200, suave: 500 };   // modo fino: quanto tempo para soltar depois do estouro (ms)
 
 function normCfg(c) {
   const cfg = { ...DEFAULTS, ...(c || {}) };
@@ -42,7 +46,7 @@ class Engine {
 
   ruleFor(exe) {
     const r = this.cfg.apps[exe] || this.cfg.apps["*"] || { mode: "off" };
-    return { mode: r.mode || "limit", limit: r.limit == null ? 80 : +r.limit, tol: r.tol == null ? 3 : +r.tol, speed: r.speed || "normal", own: !!this.cfg.apps[exe] };
+    return { mode: r.mode || "limit", limit: r.limit == null ? 80 : +r.limit, tol: r.tol == null ? 3 : +r.tol, speed: r.speed || "normal", fine: !!r.fine, own: !!this.cfg.apps[exe] };
   }
   outRuleFor(id) {
     const r = this.cfg.outputs[id] || { mode: "off" };
@@ -52,8 +56,9 @@ class Engine {
   // volumes que o Arasaka Audio mudou e que precisam voltar ao da pessoa se ele parar de repente
   touched() {
     const out = {};
-    for (const [id, s] of this.sess) if (s.lastSet != null && Math.abs(s.lastSet - s.base) > EPS_VOL) out["s:" + id] = { ep: s.ep, v: s.base };
+    for (const [id, s] of this.sess) if (s.lastSet != null && Math.abs(s.lastSet - s.base) > 0.0005) out["s:" + id] = { ep: s.ep, v: s.base, exe: s.exe, set: +s.lastSet.toFixed(4) };
     for (const [id, o] of this.outs) if (o.lastSet != null && Math.abs(o.lastSet - o.base) > EPS_DB) out["o:" + id] = { db: o.base };
+    for (const [k, v] of Object.entries(this.saved)) if (!(k in out) && v && v.exe) out[k] = v;   // apps fechados esperando voltar
     return out;
   }
 
@@ -69,7 +74,8 @@ class Engine {
         if (st && st.lastSet != null && Math.abs(s.vol - st.base) > EPS_VOL) cmds.push({ c: "svol", ep: ep.id, id: s.id, v: st.base });
       }
     }
-    for (const st of this.sess.values()) { st.lastSet = null; }
+    for (const g of this.groups.values()) { for (const pid of g.fine.keys()) cmds.push({ c: "unfine", pid }); g.fine.clear(); }
+    for (const st of this.sess.values()) { st.lastSet = null; st.held = false; }
     for (const o of this.outs.values()) { o.lastSet = null; }
     for (const g of this.groups.values()) g.lim.reset();
     for (const o of this.outs.values()) o.lim && o.lim.reset();
@@ -87,13 +93,18 @@ class Engine {
       // ------------------------------------------------ sessões (apps) desta saída, agrupadas por programa
       const byExe = new Map();
       for (const s of ep.s || []) {
+        if (s.self) continue;                 // a cópia do modo fino (o próprio Arasaka Audio)
         liveSess.add(s.id);
         let st = this.sess.get(s.id);
         if (!st) {
-          const sv = this.saved["s:" + s.id];
+          // volume que deixamos e não devolvemos (o Arasaka Audio caiu): pela sessão ou, se o app reiniciou, pelo programa
+          // na mesma saída com o volume ainda no valor que tínhamos posto (o Windows guarda o volume por programa)
+          let key = "s:" + s.id;
+          if (!this.saved[key]) key = Object.keys(this.saved).find((k) => { const v = this.saved[k]; return v && v.exe === s.exe && v.ep === ep.id && v.set != null && Math.abs(s.vol - v.set) < 0.0015; }) || key;
+          const sv = this.saved[key];
           st = { base: sv ? sv.v : s.vol, lastSet: null, setAt: 0, exe: s.exe, ep: ep.id };
           this.sess.set(s.id, st);
-          if (sv) { delete this.saved["s:" + s.id]; if (Math.abs(s.vol - sv.v) > EPS_VOL) { cmds.push({ c: "svol", ep: ep.id, id: s.id, v: sv.v }); st.lastSet = sv.v; st.setAt = now; } }
+          if (sv) { delete this.saved[key]; if (Math.abs(s.vol - sv.v) > 0.0005) { cmds.push({ c: "svol", ep: ep.id, id: s.id, v: sv.v }); st.lastSet = sv.v; st.setAt = now; } }
         }
         if (!byExe.has(s.exe)) byExe.set(s.exe, []);
         byExe.get(s.exe).push([s, st]);
@@ -107,15 +118,59 @@ class Engine {
         const on = this.cfg.enabled && rule.mode === "limit";
         let g = this.groups.get(gk);
         const sig = [rule.limit, rule.tol, rule.speed, this.cfg.maxCut].join("/");
-        if (!g) { g = { lim: new Limiter(), sig: "", ev: null }; this.groups.set(gk, g); }
+        if (!g) { g = { lim: new Limiter(), sig: "", ev: null, fine: new Map(), fineErr: null, failedUntil: 0, fineCut: 0, fineHold: 0 }; this.groups.set(gk, g); }
         if (g.sig !== sig) { g.lim.configure({ limitDb: levelToDb(rule.limit), tolDb: rule.tol, speed: rule.speed, maxCutDb: this.cfg.maxCut }); g.sig = sig; }
+
+        // ---------- modo fino: o som do app passa pelo limitador rápido do helper; o original fica em FINE_VOL
+        const fineOf = (pid) => (snap.fine || []).find((f) => f.pid === pid && f.ep === ep.id);
+        const pids = [...new Set(list.map(([s]) => s.pid).filter((p) => p > 0))];
+        let fineWanted = on && rule.fine && now >= g.failedUntil && pids.length > 0;
+        let fineReady = false;
+        if (fineWanted) {
+          const ceil = dbToLin(levelToDb(rule.limit) + rule.tol);
+          const rel = FINE_REL[rule.speed] || 200;
+          fineReady = true;
+          for (const pid of pids) {
+            const f = fineOf(pid);
+            if (f && f.err && !f.run) {          // não deu (Windows antigo, app protegido...): modo normal por 30 s
+              g.fineErr = f.err; g.failedUntil = now + 30000; fineWanted = false; fineReady = false;
+              break;
+            }
+            const mine = list.filter(([s]) => s.pid === pid);
+            const st = mine[0][1];
+            const fs = g.fine.get(pid) || { sig: "", at: 0 };
+            g.fine.set(pid, fs);
+            if (!(f && f.run)) {
+              // a cópia ainda está abrindo: fica calada (gain 0) e o original continua tocando
+              fineReady = false;
+              const wsig = "warm/" + ceil.toFixed(4);
+              if (fs.sig !== wsig || now - fs.at > 3000) { cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: 0, rel }); fs.sig = wsig; fs.at = now; }
+              continue;
+            }
+            const gainF = +(st.base / FINE_VOL).toFixed(2);
+            const fsig = [ceil.toFixed(4), gainF, rel].join("/");
+            const toHold = mine.filter(([, x]) => !x.held);
+            if (toHold.length) {
+              // troca o original pela cópia num passo só (o helper cala a cópia 40 ms, abaixa o original e compensa)
+              for (const [s, x] of toHold) {
+                cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: +(x.base / FINE_VOL).toFixed(2), rel, sid: s.id, hold: FINE_VOL });
+                x.held = true; x.lastSet = FINE_VOL; x.setAt = now;
+              }
+              fs.sig = fsig; fs.at = now;
+            } else if (fs.sig !== fsig || now - fs.at > 3000) {
+              cmds.push({ c: "fine", ep: ep.id, pid, ceil: +ceil.toFixed(4), gain: gainF, rel });
+              fs.sig = fsig; fs.at = now;
+            }
+          }
+          if (fineWanted) g.fineErr = null;
+        }
 
         // a pessoa mexeu no volume? (diferente do que mandamos, depois do tempo de aplicar)
         const gainNow = dbToLin(g.lim.gainDb);
         for (const [s, st] of list) {
           if (st.lastSet == null) st.base = s.vol;
           else if (Math.abs(s.vol - st.lastSet) > 0.01 && now - st.setAt > USER_GRACE_MS) {
-            st.base = Math.min(1, gainNow > 0 ? s.vol / gainNow : s.vol);
+            st.base = st.held ? s.vol : Math.min(1, gainNow > 0 ? s.vol / gainNow : s.vol);
             st.lastSet = s.vol; st.setAt = now;
           }
         }
@@ -131,28 +186,55 @@ class Engine {
         }
 
         let gain = 0;
-        if (on) {
-          gain = g.lim.update(baseDb, now);
-        } else if (g.lim.active || g.lim.gainDb) g.lim.reset();
+        if (on && !fineReady) gain = g.lim.update(baseDb, now);
+        else if (g.lim.active || g.lim.gainDb) g.lim.reset();
 
-        // comandos: volume = volume da pessoa × corte
+        // comandos: volume = volume da pessoa × corte  (modo fino: FINE_VOL, a cópia tratada toca no lugar)
         const k = dbToLin(gain);
         for (const [s, st] of list) {
-          if (st.lastSet == null && gain === 0) continue;            // nunca mexemos e não há o que cortar
-          const want = Math.max(0, Math.min(1, st.base * k));
-          const pending = st.lastSet != null && now - st.setAt < USER_GRACE_MS && Math.abs(want - st.lastSet) <= EPS_VOL;
-          if (Math.abs(want - s.vol) > (gain === 0 ? 0.0005 : EPS_VOL) && !pending) {   // ao devolver, devolve exato
+          const hold = fineReady && st.held;
+          if (!fineWanted) st.held = false;
+          if (st.lastSet == null && gain === 0 && !hold) continue;            // nunca mexemos e não há o que cortar
+          const want = hold ? FINE_VOL : Math.max(0, Math.min(1, st.base * k));
+          const back = !hold && gain === 0;
+          const eps = hold ? 0.0002 : back ? 0.0005 : EPS_VOL;               // ao devolver, devolve exato
+          const pending = st.lastSet != null && now - st.setAt < USER_GRACE_MS && Math.abs(want - st.lastSet) <= eps;
+          if (Math.abs(want - s.vol) > eps && !pending) {
             cmds.push({ c: "svol", ep: ep.id, id: s.id, v: +want.toFixed(4) });
             st.lastSet = want; st.setAt = now;
-          } else if (gain === 0 && Math.abs(s.vol - st.base) <= EPS_VOL && now - st.setAt > USER_GRACE_MS) st.lastSet = null;   // voltou ao da pessoa: larga
+          } else if (back && Math.abs(s.vol - st.base) <= EPS_VOL && now - st.setAt > USER_GRACE_MS) st.lastSet = null;   // voltou ao da pessoa: larga
+        }
+        // desliga as cópias só depois de devolver o volume do original (sem buraco no som)
+        if (!fineWanted && g.fine.size) {
+          for (const pid of g.fine.keys()) cmds.push({ c: "unfine", pid });
+          g.fine.clear();
         }
 
+        // números do modo fino (do helper) e "episódios" para o histórico: um estouro cortado em >= 3 dB
+        let fineView = null, cutDb = -gain, level = heardDb, baseLevelDb = on ? g.lim.levelDb : baseDb, active = g.lim.active;
+        if (rule.fine && on) {
+          const fs = pids.map(fineOf).filter(Boolean);
+          const fcut = Math.max(0, ...fs.map((f) => f.cut || 0));
+          fineView = { ready: fineReady, lat: Math.max(0, ...fs.map((f) => f.lat || 0)), err: g.fineErr };
+          if (fineReady && !g.readyAt) g.readyAt = now;
+          if (!fineReady) g.readyAt = 0;
+          if (fineReady) {
+            level = linToDb(Math.max(0, ...fs.map((f) => f.out || 0)));
+            baseLevelDb = linToDb(Math.max(0, ...fs.map((f) => f.in || 0)));
+            // o primeiro segundo é a troca do original pela cópia: não conta como estouro
+            if (fcut >= 3 && now - g.readyAt > 1000) { g.fineCut = Math.max(g.fineCut, fcut); g.fineHold = now + 2000; }
+            else if (now > g.fineHold) g.fineCut = 0;
+            cutDb = fcut; active = fcut >= 0.5;
+          }
+        }
+        const epGain = fineReady ? -g.fineCut : gain;
+
         const name = list[0][0].name;
-        this.episode(g, gain, now, events, { scope: "app", ep: ep.id, epName: ep.name, key: exe, exe, name, base: list[0][1].base });
+        this.episode(g, epGain, now, events, { scope: "app", ep: ep.id, epName: ep.name, key: exe, exe, name, base: list[0][1].base, fine: fineReady });
         apps.push({
           exe, name, on: list.some(([s]) => s.on && !s.mute), muted: list.every(([s]) => s.mute), sys: exe === "#system",
-          level: Math.round(dbToLevel(heardDb)), baseLevel: Math.round(dbToLevel(on ? g.lim.levelDb : baseDb)),
-          vol: +list[0][0].vol.toFixed(3), base: +list[0][1].base.toFixed(3), cutDb: +(-gain).toFixed(1), active: g.lim.active, rule,
+          level: Math.round(dbToLevel(level)), baseLevel: Math.round(dbToLevel(baseLevelDb)),
+          vol: +(fineReady ? list[0][1].base : list[0][0].vol).toFixed(3), base: +list[0][1].base.toFixed(3), cutDb: +cutDb.toFixed(1), active, rule, fine: fineView,
         });
       }
 
@@ -195,8 +277,13 @@ class Engine {
     }
 
     // sessões e saídas que sumiram
-    for (const id of [...this.sess.keys()]) if (!liveSess.has(id)) this.sess.delete(id);
-    for (const [k, g] of [...this.groups]) if (!liveGroups.has(k)) { this.closeEpisode(g, now, events); this.groups.delete(k); }
+    // app fechou com o volume ainda mexido por nós (corte ou 0,1% do modo fino): o Windows guarda esse volume para a
+    // próxima vez que ele abrir. Lembra o volume da pessoa para devolver quando ele voltar.
+    for (const [id, st] of [...this.sess]) if (!liveSess.has(id)) {
+      if (st.lastSet != null && Math.abs(st.lastSet - st.base) > 0.0005) this.saved["x:" + st.ep + "|" + st.exe] = { ep: st.ep, v: +st.base.toFixed(4), exe: st.exe, set: +st.lastSet.toFixed(4) };
+      this.sess.delete(id);
+    }
+    for (const [k, g] of [...this.groups]) if (!liveGroups.has(k)) { for (const pid of g.fine.keys()) cmds.push({ c: "unfine", pid }); this.closeEpisode(g, now, events); this.groups.delete(k); }
     for (const [k, o] of [...this.outs]) if (!liveOuts.has(k)) { this.closeEpisode(o, now, events); this.outs.delete(k); }
 
     view.eps.sort((a, b) => (b.def - a.def) || a.name.localeCompare(b.name));

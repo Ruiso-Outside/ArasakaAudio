@@ -1,5 +1,5 @@
-# ARASAKA AUDIO // inicia a ponte com o som do Windows (AudioHelper.cs, compilado pelo próprio Windows).
+# ARASAKA AUDIO // inicia a ponte com o som do Windows (AudioHelper.cs e FineMode.cs, compilados pelo próprio Windows).
 param([int]$Rate = 50)
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'AudioHelper.cs'))) -Language CSharp
+Add-Type -Path (Join-Path $PSScriptRoot 'AudioHelper.cs'), (Join-Path $PSScriptRoot 'FineMode.cs')
 [ArasakaAudio.Helper]::Run($Rate)

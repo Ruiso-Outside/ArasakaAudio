@@ -3,6 +3,9 @@
 //   saída  {"t":"snap",...}  a cada tique: saídas de áudio (volume, pico) e os apps tocando em cada uma (volume, pico)
 //   entrada {"c":"svol","ep":"<id da saída>","id":"<id da sessão>","v":0.42}   volume de um app (0..1)
 //           {"c":"epdb","ep":"<id>","db":-12.5}                                volume da saída em dB
+//           {"c":"smute","ep":"<id>","id":"<sessão>","m":true}                 deixa um app mudo (modo fino)
+//           {"c":"fine","ep":"<id>","pid":123,"ceil":0.3,"gain":0.8,"rel":150}  liga/ajusta o modo fino de um processo
+//           {"c":"unfine","pid":123}                                           desliga o modo fino
 //           {"c":"rate","ms":50}  intervalo entre tiques     {"c":"quit"}  encerra
 // Só lê e muda volumes, sem privilégio de administrador.
 using System;
@@ -116,7 +119,7 @@ namespace ArasakaAudio {
   class Session {
     public string Id; public int Pid; public string Exe; public string Name; public bool Sys;
     public IAudioSessionControl2 Ctl; public ISimpleAudioVolume Vol; public IAudioMeterInformation Meter;
-    public int State;
+    public int State; public bool Self;
   }
 
   class Endpoint {
@@ -144,6 +147,8 @@ namespace ArasakaAudio {
     static ConcurrentQueue<string> Inbox = new ConcurrentQueue<string>();
     static volatile bool Quit;
     static int Rate = 50;
+    static Dictionary<int, FineStream> Fines = new Dictionary<int, FineStream>();
+    static int MyPid = Process.GetCurrentProcess().Id;
 
     public static void Run(int rateMs) {
       Rate = Math.Max(20, Math.Min(1000, rateMs));
@@ -172,6 +177,7 @@ namespace ArasakaAudio {
         int wait = Rate - (int)(sw.ElapsedMilliseconds - t0);
         if (wait > 0) Thread.Sleep(wait);
       }
+      foreach (var f in Fines.Values) f.Stop();
     }
 
     static void ReadInput() {
@@ -187,6 +193,33 @@ namespace ArasakaAudio {
       string c = Str(line, "c");
       if (c == "quit") { Quit = true; return; }
       if (c == "rate") { Rate = Math.Max(20, Math.Min(1000, (int)Num(line, "ms", 50))); return; }
+      if (c == "unfine") {
+        FineStream f; int pid = (int)Num(line, "pid", 0);
+        if (Fines.TryGetValue(pid, out f)) { f.MuteFor(1000); f.Stop(); Fines.Remove(pid); }
+        return;
+      }
+      if (c == "fine") {
+        // {"c":"fine","ep":..,"pid":..,"ceil":..,"gain":..,"rel":..[,"sid":"<sessão>","hold":0.001]}
+        int pid = (int)Num(line, "pid", 0); string epId = Str(line, "ep") ?? "";
+        if (pid <= 0 || pid == MyPid) return;
+        FineStream f;
+        if (Fines.TryGetValue(pid, out f) && (f.EndpointId != epId || (!f.Running && f.Error != null))) { f.Stop(); Fines.Remove(pid); f = null; }
+        if (f == null) { f = new FineStream(pid, epId); Fines[pid] = f; f.Start(); }
+        f.Ceiling = (float)Math.Max(0.001, Math.Min(1, Num(line, "ceil", 0.5)));
+        float gain = (float)Math.Max(0, Math.Min(2000, Num(line, "gain", 1)));   // compensa o app original quase sem volume
+        // "hold": troca o original pela cópia de uma vez: a cópia fica calada até o som abaixado chegar na captura
+        // (o que já estava a caminho ainda vem alto), abaixa o original e liga a compensação juntos
+        string sid = Str(line, "sid"); double hold = Num(line, "hold", -1);
+        Endpoint fep; Session fs;
+        if (sid != null && hold >= 0 && f.Running && Eps.TryGetValue(epId, out fep) && fep.Sessions.TryGetValue(sid, out fs)) {
+          float oldVol; fs.Vol.GetMasterVolume(out oldVol);
+          f.BeginSwap(oldVol > 0 ? (float)hold / oldVol : 1f);
+          fs.Vol.SetMasterVolume((float)hold, ref Ctx);
+        }
+        f.Gain = gain;
+        f.ReleaseMs = (float)Math.Max(5, Math.Min(2000, Num(line, "rel", 150)));
+        return;
+      }
       Endpoint ep;
       if (!Eps.TryGetValue(Str(line, "ep") ?? "", out ep)) return;
       if (c == "svol") {
@@ -195,6 +228,10 @@ namespace ArasakaAudio {
         float v = (float)Math.Max(0, Math.Min(1, Num(line, "v", -1)));
         if (Num(line, "v", -1) < 0) return;
         s.Vol.SetMasterVolume(v, ref Ctx);
+      } else if (c == "smute") {
+        Session s;
+        if (!ep.Sessions.TryGetValue(Str(line, "id") ?? "", out s)) return;
+        s.Vol.SetMute(line.Contains("\"m\":true"), ref Ctx);
       } else if (c == "epdb") {
         float db = (float)Math.Max(ep.Min, Math.Min(ep.Max, Num(line, "db", ep.Max)));
         ep.Vol.SetMasterVolumeLevel(db, ref Ctx);
@@ -247,6 +284,7 @@ namespace ArasakaAudio {
             s = new Session { Id = id, Ctl = ctl, Vol = (ISimpleAudioVolume)ctl, Meter = (IAudioMeterInformation)ctl };
             ctl.GetProcessId(out s.Pid);
             s.Sys = ctl.IsSystemSoundsSession() == 0;
+            s.Self = s.Pid == MyPid;
             string[] pi = ProcInfo(s.Pid);
             string dn; ctl.GetDisplayName(out dn);
             s.Exe = s.Sys ? "#system" : pi[0];
@@ -307,9 +345,19 @@ namespace ArasakaAudio {
           if (!f2) sb.Append(','); f2 = false;
           sb.Append("{\"id\":").Append(Q(s.Id)).Append(",\"pid\":").Append(s.Pid).Append(",\"exe\":").Append(Q(s.Exe)).Append(",\"name\":").Append(Q(s.Name))
             .Append(",\"vol\":").Append(F(sv)).Append(",\"mute\":").Append(sm ? "true" : "false").Append(",\"peak\":").Append(F(sp))
-            .Append(",\"on\":").Append(s.State == 1 ? "true" : "false").Append('}');
+            .Append(",\"on\":").Append(s.State == 1 ? "true" : "false").Append(s.Self ? ",\"self\":true" : "").Append('}');
         }
         sb.Append("]}");
+      }
+      sb.Append("],\"fine\":[");
+      first = true;
+      foreach (var f in Fines.Values) {
+        float cut, inPk, outPk; f.TakeStats(out cut, out inPk, out outPk);
+        if (!first) sb.Append(','); first = false;
+        sb.Append("{\"pid\":").Append(f.Pid).Append(",\"ep\":").Append(Q(f.EndpointId)).Append(",\"run\":").Append(f.Running ? "true" : "false")
+          .Append(",\"cut\":").Append(F(cut)).Append(",\"in\":").Append(F(inPk)).Append(",\"out\":").Append(F(outPk)).Append(",\"lat\":").Append(f.LatencyMs).Append(",\"pk\":").Append(f.Packets).Append(",\"sil\":").Append(f.SilentPackets).Append(",\"und\":").Append(f.Underruns);
+        if (f.Error != null) sb.Append(",\"err\":").Append(Q(f.Error));
+        sb.Append('}');
       }
       sb.Append("]}");
       return sb.ToString();

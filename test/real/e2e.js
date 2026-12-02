@@ -49,7 +49,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const after = JSON.stringify(view.eps.map((e) => e.apps.filter((a) => a.exe !== "powershell").map((a) => [a.exe, a.vol])));
   const st = handlers.get("state")();
   console.log("\nhistórico:", JSON.stringify(st.history.map((h) => ({ app: h.name, saida: h.epName, baixou_db: h.cutDb, durou_ms: h.ms }))));
-  console.log("outros apps intactos:", before === after);
+  console.log("outros apps intactos (volume na tela):", before === after, before === after ? "" : "\n antes " + before + "\n depois " + after);
   for (const fn of stops) await fn();
   fs.rmSync(dataDir, { recursive: true, force: true });
   process.exit(0);
