@@ -6,7 +6,7 @@
   "author": "Piphin Studio",
   "private": true,
   "scripts": {
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.js\"",
     "dev": "node scripts/dev.js",
     "icon": "node scripts/make-icon.js",
     "module": "node scripts/make-module.js",
