@@ -1,4 +1,4 @@
-// MARÉ // modo fino: pega o som de UM app (captura por processo do Windows 10 2004+/11), passa por um limitador
+// Volume: modo fino: pega o som de UM app (captura por processo do Windows 10 2004+/11), passa por um limitador
 // que age em milissegundos (só o instante do estouro é baixado) e toca de novo na mesma saída. O som original do app
 // fica mudo enquanto isso. Atraso típico: 20 a 40 ms.
 using System;
@@ -75,7 +75,7 @@ namespace ArasakaAudio {
     static Guid IID_RENDER = new Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2");
     static Guid IID_SVOL = new Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8");
     static Guid IID_SCTL = new Guid("F4B1A599-7266-4319-A8CA-E70ACB11E8CD");
-    // sessão própria no Mixer de Volume ("Maré · modo fino"), separada do resto do PowerShell
+    // sessão própria no Mixer de Volume ("Volume · modo fino"), separada do resto do PowerShell
     static Guid SESSION = new Guid("3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0");
 
     public readonly int Pid; public readonly string EndpointId;
@@ -159,7 +159,7 @@ namespace ArasakaAudio {
         // o Windows guarda volume/mudo por programa: a nossa sessão sempre começa em 100%, com som e com nome
         Guid ctx = Guid.Empty;
         try { Guid gv = IID_SVOL; object vo; if (ren.GetService(ref gv, out vo) == 0) { var sv = (ISimpleAudioVolume)vo; sv.SetMasterVolume(1f, ref ctx); sv.SetMute(false, ref ctx); } } catch { }
-        try { Guid gs = IID_SCTL; object so; if (ren.GetService(ref gs, out so) == 0) ((IAudioSessionControl)so).SetDisplayName("Maré · modo fino", ref ctx); } catch { }
+        try { Guid gs = IID_SCTL; object so; if (ren.GetService(ref gs, out so) == 0) ((IAudioSessionControl)so).SetDisplayName("Volume · modo fino", ref ctx); } catch { }
         uint renSize; ren.GetBufferSize(out renSize);
         g = IID_RENDER; Check(ren.GetService(ref g, out o), "serviço de saída");
         var rc = (IAudioRenderClient)o;

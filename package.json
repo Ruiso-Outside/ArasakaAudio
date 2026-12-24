@@ -1,8 +1,8 @@
 {
   "name": "arasaka-audio",
-  "productName": "Maré",
+  "productName": "Volume",
   "version": "1.1.2",
-  "description": "Maré: segura o volume de cada app e de cada saída na altura combinada; módulo da Central",
+  "description": "Volume: segura o volume de cada app e de cada saída na altura combinada; módulo da Central",
   "author": "Piphin Studio",
   "private": true,
   "scripts": {
