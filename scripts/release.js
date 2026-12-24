@@ -10,7 +10,7 @@ const V = require(path.join(ROOT, "package.json")).version;
 const OWNER = "Ruiso-Outside", REPO = "ArasakaAudio", TAG = "v" + V;
 const ASSET = path.join(ROOT, "dist", `piphin-module-audio-${V}.zip`);
 const notesFile = process.argv[2];
-const NOTES = (notesFile ? fs.readFileSync(notesFile, "utf8").trim() + "\n\n" : "") + "Instale ou atualize pela Arasaka Central (Explorar › Arasaka Audio).";
+const NOTES = (notesFile ? fs.readFileSync(notesFile, "utf8").trim() + "\n\n" : "") + "Instale ou atualize pela Central (Explorar › Maré).";
 
 const env = { ...process.env, GCM_INTERACTIVE: "never", GIT_TERMINAL_PROMPT: "0" };
 function token() {
@@ -32,7 +32,7 @@ async function api(method, url, body, extra = {}) {
   if (!fs.existsSync(ASSET)) throw new Error(`falta ${path.relative(ROOT, ASSET)} (rode npm run module)`);
   execFileSync("git", ["push", "origin", "HEAD"], { cwd: ROOT, stdio: "inherit", env });
   // Release como rascunho até o .zip subir (a Central nunca vê um Release sem o pacote)
-  const rel = await api("POST", `https://api.github.com/repos/${OWNER}/${REPO}/releases`, JSON.stringify({ tag_name: TAG, target_commitish: execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT }).toString().trim(), name: `Arasaka Audio ${V}`, body: NOTES, draft: true }), { "content-type": "application/json" });
+  const rel = await api("POST", `https://api.github.com/repos/${OWNER}/${REPO}/releases`, JSON.stringify({ tag_name: TAG, target_commitish: execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT }).toString().trim(), name: `Maré ${V}`, body: NOTES, draft: true }), { "content-type": "application/json" });
   const up = await api("POST", rel.upload_url.replace(/\{.*\}$/, "") + "?name=" + encodeURIComponent(path.basename(ASSET)), fs.readFileSync(ASSET), { "content-type": "application/zip" });
   await api("PATCH", `https://api.github.com/repos/${OWNER}/${REPO}/releases/${rel.id}`, JSON.stringify({ draft: false }), { "content-type": "application/json" });
   console.log(`publicado: https://github.com/${OWNER}/${REPO}/releases/tag/${TAG} (${up.name}, ${(up.size / 1024).toFixed(0)} KB)`);

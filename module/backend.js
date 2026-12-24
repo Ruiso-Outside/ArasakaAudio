@@ -1,4 +1,4 @@
-// ARASAKA AUDIO // motor do módulo na Arasaka Central: segura o volume dos apps e das saídas na altura combinada.
+// MARÉ // motor do módulo na Central: segura o volume dos apps e das saídas na altura combinada.
 //   helper (win/helper.ps1 + AudioHelper.cs)  lê os medidores e muda os volumes do Windows (sem administrador)
 //   engine.js                                  decide quanto baixar e quando devolver (limiter.js)
 //   aqui                                       regras, histórico, avisos, atalho, guardar e restaurar volumes
@@ -124,7 +124,7 @@ exports.activate = (ctx) => {
         h.told = true;
         lastNotice.set(e.key, Date.now());
         const who = e.scope === "output" ? T("A saída {0}", e.name) : e.name;
-        ctx.host.notify("Arasaka Audio", e.fine
+        ctx.host.notify("Maré", e.fine
           ? T("{0} estourou: cortei só o pico ({1} dB), o resto do som seguiu igual.", who, e.cutDb.toFixed(0))
           : T("{0} estourou: baixei {1} dB. O volume volta sozinho quando passar.", who, e.cutDb.toFixed(0))).catch(() => {});
       }
@@ -144,7 +144,7 @@ exports.activate = (ctx) => {
   }
   function keepAlive() {
     if (!ctx.host.keepAlive) return;
-    ctx.host.keepAlive(!!(prefs.background && cfg.enabled && process.platform === "win32"), "Arasaka Audio cuidando do volume").catch(() => {});
+    ctx.host.keepAlive(!!(prefs.background && cfg.enabled && process.platform === "win32"), "Maré cuidando do volume").catch(() => {});
   }
   let hotkey = null;
   async function bindHotkey() {
@@ -163,7 +163,7 @@ exports.activate = (ctx) => {
   if (ctx.host.on) ctx.host.on("hotkey", (acc) => {
     if (acc !== hotkey) return;
     const on = toggle();
-    if (prefs.notify) ctx.host.notify("Arasaka Audio", on ? T("Ligado: o volume volta a ser vigiado.") : T("Desligado: os volumes voltaram ao que você deixou.")).catch(() => {});
+    if (prefs.notify) ctx.host.notify("Maré", on ? T("Ligado: o volume volta a ser vigiado.") : T("Desligado: os volumes voltaram ao que você deixou.")).catch(() => {});
   });
 
   // ------------------------------------------------------------------ canais da tela

@@ -1,4 +1,4 @@
-// ARASAKA AUDIO // ponte com o som do Windows (Core Audio), compilada pelo próprio Windows (PowerShell Add-Type).
+// MARÉ // ponte com o som do Windows (Core Audio), compilada pelo próprio Windows (PowerShell Add-Type).
 // Fala com o motor do módulo por linhas JSON:
 //   saída  {"t":"snap",...}  a cada tique: saídas de áudio (volume, pico) e os apps tocando em cada uma (volume, pico)
 //   entrada {"c":"svol","ep":"<id da saída>","id":"<id da sessão>","v":0.42}   volume de um app (0..1)
@@ -130,7 +130,7 @@ namespace ArasakaAudio {
   }
 
   public static class Helper {
-    // contexto de evento próprio: as mudanças feitas pelo Arasaka Audio são reconhecíveis
+    // contexto de evento próprio: as mudanças feitas pela Maré são reconhecíveis
     static Guid Ctx = new Guid("6A7C1D52-3E1B-4C8F-9B0E-A1A5A4A0D10F");
     static Guid IID_EPVOL = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
     static Guid IID_METER = new Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064");
@@ -202,7 +202,7 @@ namespace ArasakaAudio {
         // {"c":"fine","ep":..,"pid":..,"ceil":..,"gain":..,"rel":..[,"sid":"<sessão>","hold":0.001]}
         int pid = (int)Num(line, "pid", 0); string epId = Str(line, "ep") ?? "";
         if (pid <= 0 || pid == MyPid) return;
-        foreach (var e in Eps.Values) foreach (var x in e.Sessions.Values) if (x.Pid == pid && x.Id.IndexOf(COPY_GUID, StringComparison.OrdinalIgnoreCase) >= 0) return;   // outro leitor do Arasaka Audio
+        foreach (var e in Eps.Values) foreach (var x in e.Sessions.Values) if (x.Pid == pid && x.Id.IndexOf(COPY_GUID, StringComparison.OrdinalIgnoreCase) >= 0) return;   // outro leitor da Maré
         FineStream f;
         if (Fines.TryGetValue(pid, out f) && (f.EndpointId != epId || (!f.Running && f.Error != null))) { f.Stop(); Fines.Remove(pid); f = null; }
         if (f == null) { f = new FineStream(pid, epId); Fines[pid] = f; f.Start(); }
@@ -328,7 +328,7 @@ namespace ArasakaAudio {
     }
 
     // ------------------------------------------------------------------ foto do momento
-    // a cópia do modo fino tem uma sessão com este GUID; o processo que a toca é um leitor do Arasaka Audio (este ou
+    // a cópia do modo fino tem uma sessão com este GUID; o processo que a toca é um leitor da Maré (este ou
     // outro rodando no PC) e nunca pode ser tratado como app: todas as sessões dele saem marcadas como "self"
     const string COPY_GUID = "3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0";
 

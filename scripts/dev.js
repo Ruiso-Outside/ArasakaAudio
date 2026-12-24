@@ -1,4 +1,4 @@
-// Roda o Arasaka Audio fora da Central, no navegador, para desenvolver a tela e o motor:
+// Roda a Maré fora da Central, no navegador, para desenvolver a tela e o motor:
 //   npm run dev            -> http://127.0.0.1:5177
 // O motor (module/backend.js) roda aqui mesmo com um ctx de mentira; a tela recebe um window.piphin que fala por HTTP.
 // O kit visual (piphin://ui/) vem da pasta web/ui do repositório da Central: CENTRAL=<pasta>, ../ArasakaCentral ou ../repo.
@@ -33,7 +33,7 @@ const ctx = {
 require(path.join(ROOT, "module", "backend.js")).activate(ctx);
 
 const BRIDGE = `window.piphin = {
-  info: { id: "audio", name: "Arasaka Audio", version: "dev", hubVersion: "dev", lang: "pt" },
+  info: { id: "audio", name: "Maré", version: "dev", hubVersion: "dev", lang: "pt" },
   invoke: (ch, ...args) => fetch("/__invoke", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ch, args }) }).then((r) => r.json()),
   _l: {}, on(ch, fn) { (this._l[ch] = this._l[ch] || []).push(fn); },
 };
@@ -63,4 +63,4 @@ http.createServer(async (req, res) => {
     if (file.endsWith("index.html")) buf = Buffer.from(String(buf).replace(/piphin:\/\/ui\//g, "/__ui/").replace(/<script /, '<script src="/__bridge.js"></script><script '));
     res.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" }); res.end(buf);
   });
-}).listen(PORT, "127.0.0.1", () => console.log(`Arasaka Audio (dev): http://127.0.0.1:${PORT}  · dados em ${dataDir}`));
+}).listen(PORT, "127.0.0.1", () => console.log(`Maré (dev): http://127.0.0.1:${PORT}  · dados em ${dataDir}`));

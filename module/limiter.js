@@ -1,4 +1,4 @@
-// ARASAKA AUDIO // limitador: decide quanto baixar uma fonte de som (app ou saída) para ela não passar da altura combinada.
+// MARÉ // limitador: decide quanto baixar uma fonte de som (app ou saída) para ela não passar da altura combinada.
 // Trabalha em dB "na altura da pessoa": o nível que a fonte teria no volume que a pessoa escolheu (sem o corte do limitador).
 //   - nível de curto prazo: média de potência dos picos dos últimos windowMs (uma batida isolada não dispara nada)
 //   - envelope: sobe na hora com o nível; segura holdMs; depois desce releaseDbS por segundo (volta suave, sem "bombear")

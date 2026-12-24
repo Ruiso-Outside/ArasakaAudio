@@ -1,4 +1,4 @@
-// Gera dist/piphin-module-audio-<versão>.zip: o Arasaka Audio como módulo da Arasaka Central.
+// Gera dist/piphin-module-audio-<versão>.zip: a Maré como módulo da Central.
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");

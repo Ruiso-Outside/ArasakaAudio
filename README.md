@@ -1,6 +1,6 @@
-# Arasaka Audio
+# Maré
 
-Módulo da **Arasaka Central** que segura o volume de cada app e de cada saída de som na altura combinada.
+Módulo da **Central** que segura o volume de cada app e de cada saída de som na altura combinada.
 Se um app estoura (música alta, anúncio, explosão no jogo), ele baixa **só aquele app** no Mixer de Volume do Windows até a
 altura combinada e, quando passa, devolve o volume de antes aos poucos, sem ficar sobe e desce.
 
@@ -18,7 +18,7 @@ altura combinada e, quando passa, devolve o volume de antes aos poucos, sem fica
 | Parte | O que faz |
 |---|---|
 | `module/win/AudioHelper.cs` + `helper.ps1` | Ponte com o Core Audio (`IAudioSessionManager2`, `ISimpleAudioVolume`, `IAudioMeterInformation`, `IAudioEndpointVolume`), compilada pelo próprio Windows (PowerShell `Add-Type`). Manda uma foto por linha JSON a cada 50 ms e recebe comandos de volume. |
-| `module/win/FineMode.cs` | Modo fino: captura o som de um processo (captura por processo do Windows 10 2004+/11), passa por um limitador de pico com 3 ms de olhar à frente e toca de novo na mesma saída, numa sessão própria ("Arasaka Audio · modo fino"). |
+| `module/win/FineMode.cs` | Modo fino: captura o som de um processo (captura por processo do Windows 10 2004+/11), passa por um limitador de pico com 3 ms de olhar à frente e toca de novo na mesma saída, numa sessão própria ("Maré · modo fino"). |
 | `module/limiter.js` | O limitador: média curta dos picos, envelope que segura e solta devagar, histerese (folga), corte máximo. |
 | `module/engine.js` | Aplica as regras às fotos, agrupa as sessões por programa, percebe quando a pessoa mexe no volume, gera comandos e "episódios" para o histórico. |
 | `module/backend.js` | Motor do módulo na Central: helper, configuração, histórico, avisos, atalho, ferramentas para a IA. |
@@ -66,4 +66,4 @@ Atenção: `npm run dev` usa os seus apps de verdade. Os testes reais tocam o to
 
 ## Licença
 
-PolyForm Strict 1.0.0 (veja `LICENSE.md`), como os outros módulos da Arasaka Central.
+PolyForm Strict 1.0.0 (veja `LICENSE.md`), como os outros módulos da Central.

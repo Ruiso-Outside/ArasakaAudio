@@ -1,4 +1,4 @@
-// ARASAKA AUDIO // motor: recebe as fotos do som (helper do sistema), aplica as regras e devolve os comandos de volume.
+// MARÉ // motor: recebe as fotos do som (helper do sistema), aplica as regras e devolve os comandos de volume.
 // Não fala com o sistema: só calcula. Assim dá para testar sem som de verdade (test/engine.test.js).
 //
 // Foto (snap): { eps: [{ id, name, def, vol, db, min, max, mute, peak, s: [{ id, pid, exe, name, vol, mute, peak, on }] }] }
@@ -55,7 +55,7 @@ class Engine {
     return { mode: r.mode || "off", limit: r.limit == null ? 85 : +r.limit, tol: r.tol == null ? 3 : +r.tol, speed: r.speed || "normal" };
   }
 
-  // volumes que o Arasaka Audio mudou e que precisam voltar ao da pessoa se ele parar de repente
+  // volumes que a Maré mudou e que precisam voltar ao da pessoa se ele parar de repente
   touched() {
     const out = {};
     for (const [id, s] of this.sess) if (s.lastSet != null && Math.abs(s.lastSet - s.base) > 0.0005) out["s:" + id] = { ep: s.ep, v: s.base, exe: s.exe, set: +s.lastSet.toFixed(4) };
@@ -106,11 +106,11 @@ class Engine {
       // ------------------------------------------------ sessões (apps) desta saída, agrupadas por programa
       const byExe = new Map();
       for (const s of ep.s || []) {
-        if (s.self || /3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0/i.test(s.id)) continue;   // a cópia do modo fino (Arasaka Audio)
+        if (s.self || /3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0/i.test(s.id)) continue;   // a cópia do modo fino (Maré)
         liveSess.add(s.id);
         let st = this.sess.get(s.id);
         if (!st) {
-          // volume que deixamos e não devolvemos (o Arasaka Audio caiu): pela sessão ou, se o app reiniciou, pelo programa
+          // volume que deixamos e não devolvemos (a Maré caiu): pela sessão ou, se o app reiniciou, pelo programa
           // na mesma saída com o volume ainda no valor que tínhamos posto (o Windows guarda o volume por programa)
           let key = "s:" + s.id;
           if (!this.saved[key]) key = Object.keys(this.saved).find((k) => { const v = this.saved[k]; return v && v.exe === s.exe && v.ep === ep.id && v.set != null && Math.abs(s.vol - v.set) < 0.0015; }) || key;
