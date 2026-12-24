@@ -1,4 +1,4 @@
-// Interface do Arasaka Audio (fala com o motor por window.piphin).
+// Interface do Volume (fala com o motor por window.piphin).
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const SPEED = { rapida: "Rápida", normal: "Normal", suave: "Suave" };
@@ -54,7 +54,7 @@ function render() {
 
 // ------------------------------------------------------------------ painel
 function statusLine() {
-  if (S.platform && S.platform !== "win32") return "Por enquanto o Arasaka Audio funciona só no Windows 10 e 11.";
+  if (S.platform && S.platform !== "win32") return "Por enquanto o Volume funciona só no Windows 10 e 11.";
   if (S.status.state === "error") return "O leitor de som do Windows parou. Tentando de novo...";
   if (S.status.state === "starting") return "Conectando ao som do Windows...";
   const ep = S.view.eps.find((e) => e.def);
@@ -83,7 +83,7 @@ function panel() {
     ${main.map((e) => output(e)).join("") || `<div class="card empty-apps">Nenhuma saída de som ativa encontrada.</div>`}
     ${others.length ? `<button class="btn ghost sm" data-act="others"><i class="i i-chevron-${S.showOthers ? "up" : "down"}"></i>${S.showOthers ? "Esconder" : "Mostrar"} outras saídas (${others.length})</button>
       ${S.showOthers ? others.map((e) => output(e, true)).join("") : ""}` : ""}
-    <p class="help" style="margin-top:18px">A barra mostra a altura de cada app <b>dentro do PC</b> (antes do volume geral). A marca amarela é a <b>altura combinada</b>; a faixa clara depois dela é a <b>folga</b>. Passou da folga, o Arasaka Audio baixa o volume daquele app até a marca e devolve o volume de antes quando o som normaliza.</p>`;
+    <p class="help" style="margin-top:18px">A barra mostra a altura de cada app <b>dentro do PC</b> (antes do volume geral). A marca amarela é a <b>altura combinada</b>; a faixa clara depois dela é a <b>folga</b>. Passou da folga, o Volume baixa o volume daquele app até a marca e devolve o volume de antes quando o som normaliza.</p>`;
 }
 function output(e, other) {
   const playing = e.apps.filter((a) => a.on || a.active);
@@ -169,7 +169,7 @@ function openEditor({ scope, key, title, rule, inherit }) {
       : [["inherit", "Seguir a regra geral"], ["limit", "Limite próprio"], ["ignore", "Nunca mexer"]];
   const box = $("#modalBox");
   box.innerHTML = `<div class="editor" data-mode="${mode}">
-    <div><h3>${esc(title)}</h3><p class="hint" style="margin-top:4px">${scope === "output" ? "Limite para tudo o que sai por aqui. Quando passa, o Arasaka Audio baixa o volume geral desta saída e devolve depois." : key === "*" ? "Vale para todo app que não tem regra própria." : "Regra só para este app."}</p></div>
+    <div><h3>${esc(title)}</h3><p class="hint" style="margin-top:4px">${scope === "output" ? "Limite para tudo o que sai por aqui. Quando passa, o Volume baixa o volume geral desta saída e devolve depois." : key === "*" ? "Vale para todo app que não tem regra própria." : "Regra só para este app."}</p></div>
     <div class="seg" id="edMode">${modes.map(([k, t]) => `<button data-m="${k}" class="${k === mode ? "active" : ""}">${t}</button>`).join("")}</div>
     <div class="lim-only">
       <label class="lbl">Altura combinada <b id="edLimV">${r.limit}</b></label>
@@ -270,8 +270,8 @@ function rules() {
       <button class="btn sm" data-act="editOut" data-id="${esc(id)}"><i class="i i-pencil"></i>Mudar</button></div>`).join("")
       : `<div class="empty-apps">Nenhuma. Use "Limite geral" no Painel para pôr um teto no fone ou nas caixas.</div>`}</div>
     <div class="p-section">Segurança</div>
-    <div class="settings"><div class="set card flat"><div><h4>Maior corte</h4><p>O Arasaka Audio nunca baixa mais do que isso de uma vez (o som nunca some).</p></div>
-      <div class="row"><input type="range" id="maxCut" min="6" max="40" step="1" value="${S.cfg.maxCut}" style="accent-color:var(--p-accent)"><b id="maxCutV" class="mono">${S.cfg.maxCut} dB</b></div></div></div>`;
+    <div class="settings"><div class="set card flat"><div><h4>Maior corte</h4><p>O Volume nunca baixa mais do que isso de uma vez (o som nunca some).</p></div>
+      <div class="row"><input type="range" id="maxCut" min="6" max="40" step="1" value="${S.cfg.maxCut}" style="accent-color:var(--p-accent-2)"><b id="maxCutV" class="mono">${S.cfg.maxCut} dB</b></div></div></div>`;
 }
 
 // ------------------------------------------------------------------ histórico
@@ -302,10 +302,10 @@ function settings() {
   </div>
   <div class="p-section">Como funciona</div>
   <div class="card help">
-    <p>O Arasaka Audio olha a altura do som de cada app (Spotify, navegador, jogo, Discord...) várias vezes por segundo. Se um deles passa da <b>altura combinada</b> mais a <b>folga</b>, ele baixa o volume <b>só daquele app</b> no Mixer de Volume do Windows, até voltar à altura combinada.</p>
+    <p>O Volume olha a altura do som de cada app (Spotify, navegador, jogo, Discord...) várias vezes por segundo. Se um deles passa da <b>altura combinada</b> mais a <b>folga</b>, ele baixa o volume <b>só daquele app</b> no Mixer de Volume do Windows, até voltar à altura combinada.</p>
     <p>Quando o som normaliza, ele espera um pouco e devolve o volume de antes, aos poucos, para não ficar sobe e desce. Se você mexer no volume no meio, ele respeita o que você escolheu.</p>
-    <p><b>Subir quando estiver baixo</b> (na regra de cada app): se o som fica abaixo da <b>altura mínima</b> por uns segundos, o Arasaka Audio sobe devagar, até o aumento máximo que você escolher. Silêncio e pausas não sobem, e uma parte alta que chegue é cortada na hora. No modo normal ele só sobe até o volume máximo do app (100%); com o modo fino ligado ele amplifica de verdade.</p>
-    <p><b>Modo fino</b> (botão "Fino" em cada app): o Arasaka Audio passa o som do app por um limitador próprio, que corta só o instante do estouro (uma explosão, um grito) em milésimos de segundo e deixa o resto igual. O app fica em 0,1% no Mixer e a versão tratada toca no lugar, com uns 30 ms de atraso. Desligou, tudo volta como estava.</p>
+    <p><b>Subir quando estiver baixo</b> (na regra de cada app): se o som fica abaixo da <b>altura mínima</b> por uns segundos, o Volume sobe devagar, até o aumento máximo que você escolher. Silêncio e pausas não sobem, e uma parte alta que chegue é cortada na hora. No modo normal ele só sobe até o volume máximo do app (100%); com o modo fino ligado ele amplifica de verdade.</p>
+    <p><b>Modo fino</b> (botão "Fino" em cada app): o Volume passa o som do app por um limitador próprio, que corta só o instante do estouro (uma explosão, um grito) em milésimos de segundo e deixa o resto igual. O app fica em 0,1% no Mixer e a versão tratada toca no lugar, com uns 30 ms de atraso. Desligou, tudo volta como estava.</p>
     <p>Ao desligar, fechar a Central ou desinstalar, todos os volumes voltam ao que você tinha deixado. Não precisa de administrador e nada sai do seu PC.</p>
   </div>`;
 }

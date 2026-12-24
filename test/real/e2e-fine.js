@@ -63,7 +63,7 @@ maior altura na saída: ${maxMix} (teto ~73 = -16 dBFS; sem o modo fino seria 95
   const cmds = sent.map((l) => JSON.parse(l));
   const tonePid = (cmds.find((c) => c.c === "fine" && c.pid) || {}).pid;
   const vol = cmds.filter((c) => c.id || c.sid);
-  // só a sessão do processo do tom pode receber comandos (o id da sessão termina com o pid; nunca a cópia de outro Arasaka Audio)
+  // só a sessão do processo do tom pode receber comandos (o id da sessão termina com o pid; nunca a cópia de outro Volume)
   const others = vol.filter((c) => { const id = c.id || c.sid; return !/powershell\.exe/i.test(id) || /3F1B6C0E-58D2-4E07-9A3D-AA5A0D10F1E0/i.test(id) || (tonePid && !id.endsWith("%b" + tonePid)); });
   console.log(`comandos ao helper: ${cmds.length} (${[...new Set(cmds.map((c) => c.c))].join(", ")}) · de volume: ${vol.length} · para outros apps: ${others.length}`, others.length ? JSON.stringify(others) : "");
   for (const fn of stops) await fn();

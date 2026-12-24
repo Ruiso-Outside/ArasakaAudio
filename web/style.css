@@ -1,4 +1,5 @@
-/* Arasaka Audio · por cima do kit da Central (piphin://ui/kit.css) */
+/* Volume · por cima do kit da Central (piphin://ui/kit.css) */
+:root { --p-module: #2a2fff; }
 body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: var(--p-font); }
 .p-page { padding: 22px 24px 40px; max-width: 1100px; }
 .p-subnav em { font-style: normal; font-size: 11px; color: var(--p-text-3); }
@@ -8,11 +9,11 @@ body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: va
 .power .pbtn { width: 64px; height: 64px; flex: none; border-radius: 50%; border: 2px solid var(--p-line-2); background: var(--p-surface-2);
   color: var(--p-text-3); font-size: 28px; cursor: pointer; display: grid; place-items: center; transition: .2s var(--p-ease); }
 .power .pbtn:hover { border-color: var(--p-accent-line); color: var(--p-text); }
-.power.on .pbtn { background: var(--p-grad); border-color: transparent; color: #fff; box-shadow: 0 0 26px -4px rgba(255, 0, 0, .7); }
-.power h2 { margin: 0 0 4px; font-size: 20px; font-family: var(--p-font-display); letter-spacing: .02em; }
+.power.on .pbtn { background: var(--p-grad); border-color: transparent; color: var(--p-ink); box-shadow: none; }
+.power h2 { margin: 0 0 4px; font: 400 22px var(--p-font-display); }
 .power p { margin: 0; color: var(--p-text-2); font-size: 13px; }
 .power .grow { flex: 1; }
-.kbd { font-family: var(--p-mono); font-size: 11.5px; padding: 2px 6px; border: 1px solid var(--p-line-2); border-radius: 2px; color: var(--p-text-2); }
+.kbd { font-family: var(--p-mono); font-size: 11.5px; padding: 2px 6px; border: 1px solid var(--p-line-2); border-radius: var(--p-r-s); color: var(--p-text-2); }
 
 /* saídas e apps */
 .out { margin-bottom: 14px; padding: 0; overflow: hidden; }
@@ -36,16 +37,16 @@ body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: va
 
 /* medidor: barra de altura, marca do limite e faixa da tolerância */
 .meter { position: relative; height: 12px; background: var(--p-bg-2); border: 1px solid var(--p-line); border-radius: 2px; overflow: hidden; }
-.meter > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #6d0a0a, var(--p-accent)); transition: width .09s linear; }
-.meter.low > i { background: linear-gradient(90deg, #3a3a40, #8d8080); }
+.meter > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--p-accent); transition: width .09s linear; }
+.meter.low > i { background: linear-gradient(90deg, #24243b, #8d8080); }
 .meter .tol { position: absolute; top: 0; bottom: 0; background: rgba(255, 194, 26, .12); }
-.meter .mark { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--p-warn); box-shadow: 0 0 6px var(--p-warn); }
+.meter .mark { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--p-warn); box-shadow: none; }
 .meter.big { height: 18px; }
 
 .chip.cut { background: var(--p-accent-soft); color: var(--p-accent-2); border-color: var(--p-accent-line); }
 .chip.ok { color: var(--p-ok); }
 .chip.ign { color: var(--p-text-3); }
-.tag { font-size: 11px; padding: 1px 6px; border: 1px solid var(--p-line-2); border-radius: 2px; color: var(--p-text-3); margin-left: 6px; }
+.tag { font-size: 11px; padding: 1px 6px; border: 1px solid var(--p-line-2); border-radius: var(--p-r-s); color: var(--p-text-3); margin-left: 6px; }
 
 /* regras */
 .rule-row { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--p-line); }
@@ -62,7 +63,7 @@ body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: va
 .editor label.lbl { display: flex; justify-content: space-between; font-size: 13px; color: var(--p-text-2); margin-bottom: 6px; }
 .editor label.lbl b { color: var(--p-text); font-family: var(--p-mono); }
 .editor label.lbl b.txt { font-family: var(--p-font); font-weight: 500; color: var(--p-text-2); }
-.editor input[type=range] { width: 100%; accent-color: var(--p-accent); }
+.editor input[type=range] { width: 100%; accent-color: var(--p-accent-2); }
 .editor .hint { font-size: 12px; color: var(--p-text-3); margin: 6px 0 0; }
 .editor .live { display: flex; align-items: center; gap: 10px; }
 .editor .live .meter { flex: 1; }
@@ -94,6 +95,6 @@ body { margin: 0; background: var(--p-bg); color: var(--p-text); font-family: va
 .fine-err { color: var(--p-warn); }
 
 /* subida (som baixo) */
-.meter .mark.floor { background: var(--p-info); box-shadow: 0 0 6px var(--p-info); }
+.meter .mark.floor { background: var(--p-info); box-shadow: none; }
 .app .vol small.up { color: var(--p-info); }
 .boostbox h4 { font-size: 14px; font-weight: 600; }

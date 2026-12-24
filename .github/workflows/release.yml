@@ -19,5 +19,5 @@ jobs:
       - name: Publicar
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Arasaka Audio ${GITHUB_REF_NAME#v}" --notes "Instale ou atualize pela Arasaka Central (Explorar › Arasaka Audio)."
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Volume ${GITHUB_REF_NAME#v}" --notes "Instale ou atualize pela Central (Explorar › Volume)."
           gh release upload "$GITHUB_REF_NAME" dist/piphin-module-audio-*.zip --clobber

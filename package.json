@@ -1,14 +1,13 @@
 {
   "name": "arasaka-audio",
-  "productName": "Arasaka Audio",
+  "productName": "Volume",
   "version": "1.1.2",
-  "description": "Arasaka Audio: segura o volume de cada app e de cada saída na altura combinada; módulo da Arasaka Central",
+  "description": "Volume: segura o volume de cada app e de cada saída na altura combinada; módulo da Central",
   "author": "Piphin Studio",
   "private": true,
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "dev": "node scripts/dev.js",
-    "icon": "node scripts/make-icon.js",
     "module": "node scripts/make-module.js",
     "probe": "node test/real/probe.js",
     "release": "node scripts/release.js"

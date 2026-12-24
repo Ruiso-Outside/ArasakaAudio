@@ -27,7 +27,7 @@ class World {
     });
     for (const f of this.fines.values()) f.run = true;   // começa a tocar no tique seguinte
     // a sessão da própria cópia aparece no Mixer: o motor tem de ignorar
-    if (this.fines.size) s.push({ id: "self", pid: 999, exe: "powershell", name: "Arasaka Audio · modo fino", vol: 1, mute: false, peak: 0.1, on: true, self: true });
+    if (this.fines.size) s.push({ id: "self", pid: 999, exe: "powershell", name: "Volume · modo fino", vol: 1, mute: false, peak: 0.1, on: true, self: true });
     return { eps: [{ ...this.ep, peak: 0, s }], fine };
   }
   apply(cmds) {
@@ -141,7 +141,7 @@ test("se o Windows não deixa capturar, volta ao modo normal sozinho", () => {
   assert.strictEqual(w.fines.size, 0, "desligou a cópia que falhou");
 });
 
-test("o Arasaka Audio caiu com o app em 0,1% e o app reiniciou: o volume da pessoa volta", () => {
+test("o Volume caiu com o app em 0,1% e o app reiniciou: o volume da pessoa volta", () => {
   const w = new World(); w.add("novo", 77, "game", 0.001, -20);
   const eng = new Engine({ cfg: { apps: { "*": { mode: "off" } } }, saved: { "s:velho": { ep: "EP1", v: 0.8, exe: "game", set: 0.001 } } });
   const t = { now: 1000 };
